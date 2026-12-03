@@ -3,6 +3,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource } from 'typeorm';
@@ -299,5 +300,57 @@ describe('BookingsService.create', () => {
         ),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
+  });
+});
+
+describe('BookingsService.updateStatus', () => {
+  const OWNER_ID = '33333333-3333-3333-3333-333333333333';
+  let service: BookingsService;
+
+  beforeEach(async () => {
+    // Shaped like findOne's result: the vehicle is loaded, its owner is not.
+    const booking = {
+      id: 'booking-1',
+      status: BookingStatus.PENDING,
+      vehicle: { id: VEHICLE_ID, owner_id: OWNER_ID },
+    };
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        BookingsService,
+        {
+          provide: getRepositoryToken(Booking),
+          useValue: {
+            findOne: jest.fn(async () => ({ ...booking })),
+            save: jest.fn(async (data: Partial<Booking>) => data),
+          },
+        },
+        { provide: getRepositoryToken(Vehicle), useValue: {} },
+        { provide: getRepositoryToken(User), useValue: {} },
+        { provide: NotificationsService, useValue: {} },
+        { provide: DataSource, useValue: {} },
+      ],
+    }).compile();
+
+    service = module.get<BookingsService>(BookingsService);
+  });
+
+  const confirm = (userId: string, isAdmin = false) =>
+    service.updateStatus('booking-1', BookingStatus.CONFIRMED, userId, isAdmin);
+
+  it('lets an admin change the status', async () => {
+    await expect(confirm(USER_ID, true)).resolves.toMatchObject({
+      status: BookingStatus.CONFIRMED,
+    });
+  });
+
+  it("lets the vehicle's owner change the status", async () => {
+    await expect(confirm(OWNER_ID)).resolves.toMatchObject({
+      status: BookingStatus.CONFIRMED,
+    });
+  });
+
+  it('refuses anyone else', async () => {
+    await expect(confirm(USER_ID)).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

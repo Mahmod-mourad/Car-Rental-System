@@ -358,7 +358,7 @@ export class BookingsService {
     const booking = await this.findOne(id);
 
     // Only admin or the vehicle owner can update the status
-    if (booking.vehicle.owner.id !== userId && !isAdmin) {
+    if (booking.vehicle.owner_id !== userId && !isAdmin) {
       throw new ForbiddenException(
         'You are not authorized to update the status of this booking',
       );
