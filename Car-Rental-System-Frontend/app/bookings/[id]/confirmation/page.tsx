@@ -103,7 +103,11 @@ export default function BookingConfirmationPage() {
               <h1 className="text-3xl font-bold text-blue-600 mb-2">
                 {isCancelled ? t("titleCancelled") : isConfirmed ? t("titleConfirmed") : t("titlePending")}
               </h1>
-              {!isConfirmed && !isCancelled && <p className="text-muted-foreground mb-2">{t("bodyPending")}</p>}
+              {!isConfirmed && !isCancelled && (
+                <p className="text-muted-foreground mb-2">
+                  {booking.paymentStatus === "paid" ? t("bodyPaid") : t("bodyPending")}
+                </p>
+              )}
               <p className="text-muted-foreground">
                 {t("reference", { reference: booking.id.slice(-8).toUpperCase() })}
               </p>

@@ -392,6 +392,7 @@
   "confirmation": {
     "titlePending": "We've got your booking",
     "bodyPending": "Our team will confirm it once your payment is received.",
+    "bodyPaid": "We have your payment. Our team will confirm the booking soon.",
     "titleConfirmed": "Your booking is confirmed",
     "titleCancelled": "This booking is cancelled",
     "reference": "Booking number: {reference}",

@@ -177,6 +177,9 @@ export default function ContactPage() {
                       <Input
                         id="phone"
                         name="phone"
+                        type="tel"
+                        dir="ltr"
+                        className="text-start"
                         value={formData.phone}
                         onChange={handleInputChange}
                         placeholder={t("phonePlaceholder")}

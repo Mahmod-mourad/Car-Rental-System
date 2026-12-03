@@ -392,6 +392,7 @@
   "confirmation": {
     "titlePending": "استلمنا حجزك",
     "bodyPending": "سيؤكد فريقنا الحجز بعد استلام دفعتك.",
+    "bodyPaid": "استلمنا دفعتك، وسيؤكد فريقنا الحجز قريبًا.",
     "titleConfirmed": "تم تأكيد حجزك بنجاح!",
     "titleCancelled": "تم إلغاء هذا الحجز",
     "reference": "رقم الحجز: {reference}",
