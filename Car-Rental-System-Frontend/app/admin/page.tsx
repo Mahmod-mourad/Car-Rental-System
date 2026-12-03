@@ -2,11 +2,13 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { useAuth } from "@/contexts/auth-context"
 import { adminService, type AdminUser } from "@/lib/admin"
 import { carsService, type Car as CarModel } from "@/lib/cars"
-import type { Booking } from "@/lib/bookings"
+import type { Booking, BookingStatus } from "@/lib/bookings"
 import type { Payment } from "@/lib/payments"
+import type { UserRole } from "@/lib/auth"
 import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
 import { ProtectedRoute } from "@/components/auth/protected-route"
@@ -18,10 +20,6 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import {
-  Car,
-  Users,
-  Calendar,
-  TrendingUp,
   AlertCircle,
   Eye,
   Edit,
@@ -31,6 +29,15 @@ import {
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "@/hooks/use-toast"
+import { useErrorMessage } from "@/hooks/use-error-message"
+import { useFormat } from "@/hooks/use-format"
+
+const BOOKING_STATUSES: BookingStatus[] = ["pending", "confirmed", "active", "completed", "cancelled"]
+
+/** Ids are long; the end is enough to tell rows apart. */
+function ShortId({ id }: { id: string }) {
+  return <bdi dir="ltr">#{id.slice(-8)}</bdi>
+}
 
 /** The API stores names on the profile, so build one for display. */
 function displayName(user: { firstName?: string | null; lastName?: string | null; email: string }): string {
@@ -60,6 +67,10 @@ interface AdminStats {
 }
 
 export default function AdminPage() {
+  const t = useTranslations("admin")
+  const tEnums = useTranslations("enums")
+  const errorMessage = useErrorMessage()
+  const { number, price, day, date, timestamp } = useFormat()
   const { user } = useAuth()
   const [stats, setStats] = useState<AdminStats>({
     totalUsers: 0,
@@ -74,7 +85,8 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [searchTerm, setSearchTerm] = useState("")
-  const [statusFilter, setStatusFilter] = useState("all")
+  const [carStatusFilter, setCarStatusFilter] = useState("all")
+  const [bookingStatusFilter, setBookingStatusFilter] = useState("all")
   const [cars, setCars] = useState<CarModel[]>([])
   const [bookings, setBookings] = useState<Booking[]>([])
   const [users, setUsers] = useState<AdminUser[]>([])
@@ -94,28 +106,28 @@ export default function AdminPage() {
         setPayments(payments)
         setStats(stats)
       } catch (err) {
-        setError(err instanceof Error ? err.message : "تعذر تحميل بيانات لوحة التحكم")
+        setError(errorMessage(err, "admin.loadFailed"))
       } finally {
         setLoading(false)
       }
     }
 
     loadAdminData()
-  }, [])
+  }, [errorMessage])
 
 
   const filteredCars = cars.filter(car => {
     const matchesSearch = car.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          car.brand.toLowerCase().includes(searchTerm.toLowerCase())
     const matchesStatus =
-      statusFilter === "all" || (statusFilter === "available") === car.isAvailable
+      carStatusFilter === "all" || (carStatusFilter === "available") === car.isAvailable
     return matchesSearch && matchesStatus
   })
 
   const filteredBookings = bookings.filter(booking => {
     const matchesSearch = booking.car?.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
                          booking.id.toLowerCase().includes(searchTerm.toLowerCase())
-    const matchesStatus = statusFilter === "all" || booking.status === statusFilter
+    const matchesStatus = bookingStatusFilter === "all" || booking.status === bookingStatusFilter
     return matchesSearch && matchesStatus
   })
 
@@ -126,13 +138,13 @@ export default function AdminPage() {
       setCars((prev) => prev.filter((car) => car.id !== carId))
 
       toast({
-        title: "تم حذف السيارة بنجاح",
-        description: "تم حذف السيارة من النظام",
+        title: t("carDeleted"),
+        description: t("carDeletedBody"),
       })
     } catch (error) {
       toast({
-        title: "خطأ في حذف السيارة",
-        description: error instanceof Error ? error.message : "يرجى المحاولة مرة أخرى",
+        title: t("carDeleteFailed"),
+        description: errorMessage(error, "errors.generic"),
         variant: "destructive",
       })
     }
@@ -144,13 +156,12 @@ export default function AdminPage() {
       setCars((prev) => prev.map((car) => (car.id === carId ? { ...car, isAvailable } : car)))
 
       toast({
-        title: "تم تحديث حالة السيارة",
-        description: "تم تحديث حالة السيارة بنجاح",
+        title: t("carStatusUpdated"),
       })
     } catch (error) {
       toast({
-        title: "خطأ في تحديث حالة السيارة",
-        description: error instanceof Error ? error.message : "يرجى المحاولة مرة أخرى",
+        title: t("carStatusFailed"),
+        description: errorMessage(error, "errors.generic"),
         variant: "destructive",
       })
     }
@@ -159,7 +170,7 @@ export default function AdminPage() {
   // CRUD Functions for Bookings
   const updateBookingStatus = async (
     bookingId: string,
-    newStatus: "pending" | "confirmed" | "active" | "completed" | "cancelled",
+    newStatus: BookingStatus,
   ) => {
     try {
       await adminService.setBookingStatus(bookingId, newStatus)
@@ -170,13 +181,12 @@ export default function AdminPage() {
       )
 
       toast({
-        title: "تم تحديث حالة الحجز",
-        description: "تم تحديث حالة الحجز بنجاح",
+        title: t("bookingUpdated"),
       })
     } catch (error) {
       toast({
-        title: "خطأ في تحديث حالة الحجز",
-        description: error instanceof Error ? error.message : "يرجى المحاولة مرة أخرى",
+        title: t("bookingUpdateFailed"),
+        description: errorMessage(error, "errors.generic"),
         variant: "destructive",
       })
     }
@@ -195,13 +205,13 @@ export default function AdminPage() {
       )
 
       toast({
-        title: "تم إلغاء الحجز",
-        description: "تم إلغاء الحجز وإتاحة السيارة للحجز مرة أخرى",
+        title: t("bookingCancelled"),
+        description: t("bookingCancelledBody"),
       })
     } catch (error) {
       toast({
-        title: "خطأ في إلغاء الحجز",
-        description: error instanceof Error ? error.message : "يرجى المحاولة مرة أخرى",
+        title: t("bookingCancelFailed"),
+        description: errorMessage(error, "errors.generic"),
         variant: "destructive",
       })
     }
@@ -216,7 +226,7 @@ export default function AdminPage() {
           <main className="container mx-auto px-4 py-8">
             <Alert>
               <AlertCircle className="h-4 w-4" />
-              <AlertDescription>ليس لديك صلاحية للوصول إلى لوحة الإدارة</AlertDescription>
+              <AlertDescription>{t("noAccess")}</AlertDescription>
             </Alert>
           </main>
           <Footer />
@@ -234,15 +244,15 @@ export default function AdminPage() {
           {/* Welcome Section */}
           <div className="mb-8">
             <div className="flex items-center justify-between mb-4">
-              <div className="flex items-center gap-4">
-                <Avatar className="w-12 h-12">
+              <div className="flex items-center gap-4 min-w-0">
+                <Avatar className="w-12 h-12 shrink-0">
                   <AvatarFallback>
                     {initials(user.email)}
                   </AvatarFallback>
                 </Avatar>
-                <div>
-                  <h1 className="text-3xl font-bold">لوحة الإدارة</h1>
-                  <p className="text-muted-foreground">مرحباً، {user.email}</p>
+                <div className="min-w-0">
+                  <h1 className="text-3xl font-bold">{t("title")}</h1>
+                  <p className="text-muted-foreground break-words">{t("welcome", { name: user.email })}</p>
                 </div>
               </div>
             </div>
@@ -270,145 +280,66 @@ export default function AdminPage() {
           {/* Stats Cards */}
           {!loading && (
             <>
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-                <Card>
-                  <CardContent className="p-6">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-muted-foreground">إجمالي المستخدمين</p>
-                        <p className="text-2xl font-bold">{stats.totalUsers}</p>
-                      </div>
-                      <div className="bg-blue-100 p-3 rounded-full">
-                        <Users className="h-6 w-6 text-blue-600" />
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardContent className="p-6">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-muted-foreground">إجمالي السيارات</p>
-                        <p className="text-2xl font-bold">{stats.totalCars}</p>
-                      </div>
-                      <div className="bg-blue-100 p-3 rounded-full">
-<Car className="h-6 w-6 text-blue-600" />
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardContent className="p-6">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-muted-foreground">إجمالي الحجوزات</p>
-                        <p className="text-2xl font-bold">{stats.totalBookings}</p>
-                      </div>
-                      <div className="bg-blue-100 p-3 rounded-full">
-<Calendar className="h-6 w-6 text-blue-600" />
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardContent className="p-6">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-sm font-medium text-muted-foreground">إجمالي الإيرادات</p>
-                        <p className="text-2xl font-bold">{stats.totalRevenue.toLocaleString()} ريال</p>
-                      </div>
-                      <div className="bg-blue-100 p-3 rounded-full">
-<TrendingUp className="h-6 w-6 text-blue-600" />
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-
-              {/* Secondary Stats */}
-              <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
-                <Card>
-                  <CardContent className="p-4">
-                    <div className="text-center">
-                      <p className="text-sm font-medium text-muted-foreground">الحجوزات النشطة</p>
-                      <p className="text-xl font-bold text-blue-600">{stats.activeBookings}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardContent className="p-4">
-                    <div className="text-center">
-                      <p className="text-sm font-medium text-muted-foreground">الحجوزات المعلقة</p>
-                      <p className="text-xl font-bold text-blue-600">{stats.pendingBookings}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardContent className="p-4">
-                    <div className="text-center">
-                      <p className="text-sm font-medium text-muted-foreground">السيارات المتاحة</p>
-                      <p className="text-xl font-bold text-blue-600">{stats.availableCars}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardContent className="p-4">
-                    <div className="text-center">
-                      <p className="text-sm font-medium text-muted-foreground">السيارات المؤجرة</p>
-                      <p className="text-xl font-bold text-blue-600">{stats.rentedCars}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
+              <dl className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+                {[
+                  { label: t("totalUsers"), value: number(stats.totalUsers) },
+                  { label: t("totalCars"), value: number(stats.totalCars) },
+                  { label: t("totalBookings"), value: number(stats.totalBookings) },
+                  { label: t("totalRevenue"), value: price(stats.totalRevenue) },
+                  { label: t("activeBookings"), value: number(stats.activeBookings) },
+                  { label: t("pendingBookings"), value: number(stats.pendingBookings) },
+                  { label: t("availableCars"), value: number(stats.availableCars) },
+                  { label: t("unavailableCars"), value: number(stats.rentedCars) },
+                ].map(({ label, value }) => (
+                  <div key={label} className="flex flex-col justify-between gap-1 rounded-xl border bg-card p-4">
+                    <dt className="text-sm font-medium text-muted-foreground">{label}</dt>
+                    <dd className="text-xl sm:text-2xl font-bold break-words">{value}</dd>
+                  </div>
+                ))}
+              </dl>
 
               {/* Admin Tabs */}
               <Tabs defaultValue="cars" className="space-y-6">
-                <TabsList className="grid w-full grid-cols-4">
-                  <TabsTrigger value="cars">إدارة السيارات</TabsTrigger>
-                  <TabsTrigger value="bookings">إدارة الحجوزات</TabsTrigger>
-                  <TabsTrigger value="users">إدارة المستخدمين</TabsTrigger>
-                  <TabsTrigger value="payments">المدفوعات</TabsTrigger>
+                <TabsList className="grid h-auto w-full grid-cols-2 sm:grid-cols-4">
+                  <TabsTrigger value="cars">{t("tabCars")}</TabsTrigger>
+                  <TabsTrigger value="bookings">{t("tabBookings")}</TabsTrigger>
+                  <TabsTrigger value="users">{t("tabUsers")}</TabsTrigger>
+                  <TabsTrigger value="payments">{t("tabPayments")}</TabsTrigger>
                 </TabsList>
 
                 {/* Cars Management */}
                 <TabsContent value="cars" className="space-y-4">
                   <Card>
                     <CardHeader>
-                      <div className="flex items-center justify-between">
-                        <CardTitle>إدارة السيارات</CardTitle>
+                      <div className="flex flex-wrap items-center justify-between gap-4">
+                        <CardTitle>{t("manageCars")}</CardTitle>
                         <Button asChild>
                           <Link href="/admin/cars/new">
-                            <Plus className="h-4 w-4 ml-2" />
-                            إضافة سيارة جديدة
+                            <Plus className="h-4 w-4" />
+                            {t("addCar")}
                           </Link>
                         </Button>
                       </div>
                     </CardHeader>
                     <CardContent>
-                      <div className="flex gap-4 mb-4">
-                        <div className="flex-1">
+                      <div className="flex flex-wrap gap-4 mb-4">
+                        <div className="flex-1 min-w-52">
                           <Input
-                            placeholder="البحث في السيارات..."
+                            placeholder={t("searchCars")}
+                            aria-label={t("searchCars")}
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                             className="max-w-sm"
                           />
                         </div>
-                        <Select value={statusFilter} onValueChange={setStatusFilter}>
-                          <SelectTrigger className="w-48">
-                            <SelectValue placeholder="حالة السيارة" />
+                        <Select value={carStatusFilter} onValueChange={setCarStatusFilter}>
+                          <SelectTrigger className="w-48" aria-label={t("carStatus")}>
+                            <SelectValue placeholder={t("carStatus")} />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="all">جميع الحالات</SelectItem>
-                            <SelectItem value="available">متاح</SelectItem>
-                            <SelectItem value="rented">مؤجر</SelectItem>
-                            <SelectItem value="maintenance">صيانة</SelectItem>
+                            <SelectItem value="all">{t("allStatuses")}</SelectItem>
+                            <SelectItem value="available">{tEnums("availability.available")}</SelectItem>
+                            <SelectItem value="unavailable">{tEnums("availability.unavailable")}</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
@@ -416,12 +347,12 @@ export default function AdminPage() {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>الصورة</TableHead>
-                            <TableHead>الاسم</TableHead>
-                            <TableHead>الماركة</TableHead>
-                            <TableHead>السعر/يوم</TableHead>
-                            <TableHead>الحالة</TableHead>
-                            <TableHead>الإجراءات</TableHead>
+                            <TableHead>{t("colPhoto")}</TableHead>
+                            <TableHead>{t("colName")}</TableHead>
+                            <TableHead>{t("colMake")}</TableHead>
+                            <TableHead>{t("colPrice")}</TableHead>
+                            <TableHead>{t("colStatus")}</TableHead>
+                            <TableHead>{t("colActions")}</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -437,39 +368,39 @@ export default function AdminPage() {
                                 </TableCell>
                                 <TableCell className="font-medium">{car.name}</TableCell>
                                 <TableCell>{car.brand}</TableCell>
-                                <TableCell>{car.pricePerDay} ريال</TableCell>
+                                <TableCell>{price(car.pricePerDay)}</TableCell>
                                 <TableCell>
                                   <Select
                                     value={car.isAvailable ? "available" : "unavailable"}
                                     onValueChange={(value) => updateCarStatus(car.id, value === "available")}
                                   >
-                                    <SelectTrigger className="w-32">
+                                    <SelectTrigger className="w-32" aria-label={t("colStatus")}>
                                       <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                      <SelectItem value="available">متاح</SelectItem>
-                                      <SelectItem value="rented">مؤجر</SelectItem>
-                                      <SelectItem value="maintenance">صيانة</SelectItem>
+                                      <SelectItem value="available">{tEnums("availability.available")}</SelectItem>
+                                      <SelectItem value="unavailable">{tEnums("availability.unavailable")}</SelectItem>
                                     </SelectContent>
                                   </Select>
                                 </TableCell>
                                 <TableCell>
                                   <div className="flex gap-2">
                                     <Button variant="ghost" size="sm" asChild>
-                                      <Link href={`/cars/${car.id}`}>
+                                      <Link href={`/cars/${car.id}`} aria-label={t("viewItem")}>
                                         <Eye className="h-4 w-4" />
                                       </Link>
                                     </Button>
                                     <Button variant="ghost" size="sm" asChild>
-                                      <Link href={`/admin/cars/${car.id}/edit`}>
+                                      <Link href={`/admin/cars/${car.id}/edit`} aria-label={t("editItem")}>
                                         <Edit className="h-4 w-4" />
                                       </Link>
                                     </Button>
                                     <Button 
                                       variant="ghost" 
                                       size="sm"
+                                      aria-label={t("deleteItem")}
                                       onClick={() => {
-                                        if (confirm("هل أنت متأكد من حذف هذه السيارة؟")) {
+                                        if (confirm(t("deleteCarConfirm"))) {
                                           deleteCar(car.id)
                                         }
                                       }}
@@ -491,29 +422,30 @@ export default function AdminPage() {
                 <TabsContent value="bookings" className="space-y-4">
                   <Card>
                     <CardHeader>
-                      <CardTitle>إدارة الحجوزات</CardTitle>
+                      <CardTitle>{t("manageBookings")}</CardTitle>
                     </CardHeader>
                     <CardContent>
-                      <div className="flex gap-4 mb-4">
-                        <div className="flex-1">
+                      <div className="flex flex-wrap gap-4 mb-4">
+                        <div className="flex-1 min-w-52">
                           <Input
-                            placeholder="البحث في الحجوزات..."
+                            placeholder={t("searchBookings")}
+                            aria-label={t("searchBookings")}
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
                             className="max-w-sm"
                           />
                         </div>
-                        <Select value={statusFilter} onValueChange={setStatusFilter}>
-                          <SelectTrigger className="w-48">
-                            <SelectValue placeholder="حالة الحجز" />
+                        <Select value={bookingStatusFilter} onValueChange={setBookingStatusFilter}>
+                          <SelectTrigger className="w-48" aria-label={t("bookingStatus")}>
+                            <SelectValue placeholder={t("bookingStatus")} />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="all">جميع الحالات</SelectItem>
-                            <SelectItem value="pending">في الانتظار</SelectItem>
-                            <SelectItem value="confirmed">مؤكد</SelectItem>
-                            <SelectItem value="active">نشط</SelectItem>
-                            <SelectItem value="completed">مكتمل</SelectItem>
-                            <SelectItem value="cancelled">ملغي</SelectItem>
+                            <SelectItem value="all">{t("allStatuses")}</SelectItem>
+                            {BOOKING_STATUSES.map((status) => (
+                              <SelectItem key={status} value={status}>
+                                {tEnums(`bookingStatus.${status}`)}
+                              </SelectItem>
+                            ))}
                           </SelectContent>
                         </Select>
                       </div>
@@ -521,13 +453,13 @@ export default function AdminPage() {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>رقم الحجز</TableHead>
-                            <TableHead>السيارة</TableHead>
-                            <TableHead>المستخدم</TableHead>
-                            <TableHead>التواريخ</TableHead>
-                            <TableHead>المبلغ</TableHead>
-                            <TableHead>الحالة</TableHead>
-                            <TableHead>الإجراءات</TableHead>
+                            <TableHead>{t("colBooking")}</TableHead>
+                            <TableHead>{t("colCar")}</TableHead>
+                            <TableHead>{t("colUser")}</TableHead>
+                            <TableHead>{t("colDates")}</TableHead>
+                            <TableHead>{t("colAmount")}</TableHead>
+                            <TableHead>{t("colStatus")}</TableHead>
+                            <TableHead>{t("colActions")}</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -535,42 +467,44 @@ export default function AdminPage() {
                             const customer = users.find((u) => u.id === booking.userId)
                             return (
                               <TableRow key={booking.id}>
-                                <TableCell className="font-medium">#{booking.id}</TableCell>
+                                <TableCell className="font-medium"><ShortId id={booking.id} /></TableCell>
                                 <TableCell>{booking.car?.name}</TableCell>
                                 <TableCell>{customer ? displayName(customer) : "—"}</TableCell>
                                 <TableCell>
                                   <div className="text-sm">
-                                    <div>من: {new Date(booking.startDate).toLocaleDateString("ar-SA")}</div>
-                                    <div>إلى: {new Date(booking.endDate).toLocaleDateString("ar-SA")}</div>
+                                    <div>{t("from", { date: day(booking.startDate) })}</div>
+                                    <div>{t("to", { date: day(booking.endDate) })}</div>
                                   </div>
                                 </TableCell>
-                                <TableCell>{booking.totalAmount} ريال</TableCell>
+                                <TableCell>{price(booking.totalAmount)}</TableCell>
                                 <TableCell>
-                                  <Select value={booking.status} onValueChange={(value: "pending" | "confirmed" | "active" | "completed" | "cancelled") => updateBookingStatus(booking.id, value)}>
-                                    <SelectTrigger className="w-32">
+                                  <Select value={booking.status} onValueChange={(value) => updateBookingStatus(booking.id, value as BookingStatus)}>
+                                    <SelectTrigger className="w-32" aria-label={t("colStatus")}>
                                       <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                      <SelectItem value="pending">في الانتظار</SelectItem>
-                                      <SelectItem value="confirmed">مؤكد</SelectItem>
-                                      <SelectItem value="active">نشط</SelectItem>
-                                      <SelectItem value="completed">مكتمل</SelectItem>
-                                      <SelectItem value="cancelled">ملغي</SelectItem>
+                                      {BOOKING_STATUSES.map((status) => (
+                                        <SelectItem key={status} value={status}>
+                                          {tEnums(`bookingStatus.${status}`)}
+                                        </SelectItem>
+                                      ))}
                                     </SelectContent>
                                   </Select>
                                 </TableCell>
                                 <TableCell>
                                   <div className="flex gap-2">
                                     <Button variant="ghost" size="sm" asChild>
-                                      <Link href={`/bookings/${booking.id}`}>
+                                      <Link href={`/bookings/${booking.id}/confirmation`} aria-label={t("viewItem")}>
                                         <Eye className="h-4 w-4" />
                                       </Link>
                                     </Button>
                                     <Button 
                                       variant="ghost" 
                                       size="sm"
+                                      aria-label={t("cancelBooking")}
+                                      title={t("cancelBooking")}
                                       onClick={() => {
-                                        if (confirm("هل أنت متأكد من حذف هذا الحجز؟")) {
+                                        if (confirm(t("cancelBookingConfirm"))) {
                                           cancelBooking(booking.id)
                                         }
                                       }}
@@ -592,18 +526,17 @@ export default function AdminPage() {
                 <TabsContent value="users" className="space-y-4">
                   <Card>
                     <CardHeader>
-                      <CardTitle>إدارة المستخدمين</CardTitle>
+                      <CardTitle>{t("manageUsers")}</CardTitle>
                     </CardHeader>
                     <CardContent>
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>المستخدم</TableHead>
-                            <TableHead>البريد الإلكتروني</TableHead>
-                            <TableHead>الهاتف</TableHead>
-                            <TableHead>الدور</TableHead>
-                            <TableHead>تاريخ التسجيل</TableHead>
-                            <TableHead>الإجراءات</TableHead>
+                            <TableHead>{t("colName")}</TableHead>
+                            <TableHead>{t("colEmail")}</TableHead>
+                            <TableHead>{t("colAccount")}</TableHead>
+                            <TableHead>{t("colRole")}</TableHead>
+                            <TableHead>{t("colJoined")}</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -620,24 +553,14 @@ export default function AdminPage() {
                                 </div>
                               </TableCell>
                               <TableCell>{user.email}</TableCell>
-                              <TableCell>{user.isActive ? "نشط" : "معطّل"}</TableCell>
+                              <TableCell>{tEnums(user.isActive ? "account.active" : "account.disabled")}</TableCell>
                               <TableCell>
                                 <Badge variant={user.role === "admin" ? "default" : "secondary"}>
-                                  {user.role === "admin" ? "مدير" : "مستخدم"}
+                                  {tEnums(`role.${user.role as UserRole}`)}
                                 </Badge>
                               </TableCell>
                               <TableCell>
-                                {new Date(user.createdAt).toLocaleDateString("ar-SA")}
-                              </TableCell>
-                              <TableCell>
-                                <div className="flex gap-2">
-                                  <Button variant="ghost" size="sm">
-                                    <Eye className="h-4 w-4" />
-                                  </Button>
-                                  <Button variant="ghost" size="sm">
-                                    <Edit className="h-4 w-4" />
-                                  </Button>
-                                </div>
+                                {date(user.createdAt)}
                               </TableCell>
                             </TableRow>
                           ))}
@@ -651,32 +574,28 @@ export default function AdminPage() {
                 <TabsContent value="payments" className="space-y-4">
                   <Card>
                     <CardHeader>
-                      <CardTitle>إدارة المدفوعات</CardTitle>
+                      <CardTitle>{t("managePayments")}</CardTitle>
                     </CardHeader>
                     <CardContent>
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>رقم العملية</TableHead>
-                            <TableHead>رقم الحجز</TableHead>
-                            <TableHead>المبلغ</TableHead>
-                            <TableHead>طريقة الدفع</TableHead>
-                            <TableHead>الحالة</TableHead>
-                            <TableHead>التاريخ</TableHead>
-                            <TableHead>الإجراءات</TableHead>
+                            <TableHead>{t("colTransaction")}</TableHead>
+                            <TableHead>{t("colBooking")}</TableHead>
+                            <TableHead>{t("colAmount")}</TableHead>
+                            <TableHead>{t("colMethod")}</TableHead>
+                            <TableHead>{t("colStatus")}</TableHead>
+                            <TableHead>{t("colDate")}</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
                           {payments.map((payment) => (
                             <TableRow key={payment.id}>
-                              <TableCell className="font-medium">#{payment.transactionId || payment.id}</TableCell>
-                              <TableCell>#{payment.bookingId}</TableCell>
-                              <TableCell>{payment.amount} ريال</TableCell>
+                              <TableCell className="font-medium"><ShortId id={payment.transactionId || payment.id} /></TableCell>
+                              <TableCell><ShortId id={payment.bookingId} /></TableCell>
+                              <TableCell>{price(payment.amount)}</TableCell>
                               <TableCell>
-                                {payment.method === "credit_card" ? "بطاقة ائتمان" : 
-                                 payment.method === "debit_card" ? "بطاقة مدى" :
-                                 payment.method === "paypal" ? "باي بال" :
-                                 payment.method === "bank_transfer" ? "تحويل بنكي" : "أخرى"}
+                                {tEnums(`paymentMethod.${payment.method}`)}
                               </TableCell>
                               <TableCell>
                                 <Badge variant={
@@ -684,18 +603,11 @@ export default function AdminPage() {
                                   payment.status === "pending" ? "secondary" :
                                   payment.status === "failed" ? "destructive" : "outline"
                                 }>
-                                  {payment.status === "completed" ? "مكتمل" :
-                                   payment.status === "pending" ? "في الانتظار" :
-                                   payment.status === "failed" ? "فشل" : "مسترد"}
+                                  {tEnums(`paymentStatus.${payment.status}`)}
                                 </Badge>
                               </TableCell>
                               <TableCell>
-                                {new Date(payment.createdAt).toLocaleDateString("ar-SA")}
-                              </TableCell>
-                              <TableCell>
-                                <Button variant="ghost" size="sm">
-                                  <Eye className="h-4 w-4" />
-                                </Button>
+                                {timestamp(payment.createdAt)}
                               </TableCell>
                             </TableRow>
                           ))}

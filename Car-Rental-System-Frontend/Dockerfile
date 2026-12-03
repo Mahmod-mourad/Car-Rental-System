@@ -22,6 +22,8 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/.next ./.next
 COPY --from=build /app/public ./public
 COPY --from=build /app/next.config.mjs ./
+# `next start` loads the config, and the next-intl plugin in it looks for i18n/request.ts.
+COPY --from=build /app/i18n ./i18n
 
 USER node
 

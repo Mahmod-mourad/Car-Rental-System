@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react"
 import { useParams, useRouter } from "next/navigation"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
 import { CarCard } from "@/components/cars/car-card"
@@ -20,16 +21,25 @@ import {
   Calendar,
   Gauge,
   Shield,
-  ArrowRight,
+  ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  Phone,
+  Mail,
 } from "lucide-react"
+import { useErrorMessage } from "@/hooks/use-error-message"
+import { useFormat } from "@/hooks/use-format"
 import { carsService, type Car } from "@/lib/cars"
+import { SITE } from "@/lib/site"
 
 export default function CarDetailsPage() {
   const params = useParams()
   const router = useRouter()
   const carId = params.id as string
+  const t = useTranslations("carDetail")
+  const tRoot = useTranslations()
+  const errorMessage = useErrorMessage()
+  const { number, price } = useFormat()
 
   const [car, setCar] = useState<Car | null>(null)
   const [similarCars, setSimilarCars] = useState<Car[]>([])
@@ -53,28 +63,14 @@ export default function CarDetailsPage() {
         setCar(carData)
         setSimilarCars(similarCarsData)
       } catch (err) {
-        setError(err instanceof Error ? err.message : "حدث خطأ أثناء جلب تفاصيل السيارة")
+        setError(errorMessage(err, "carDetail.loadFailed"))
       } finally {
         setLoading(false)
       }
     }
 
     loadCarDetails()
-  }, [carId])
-
-  const getTransmissionText = (transmission: string) => {
-    return transmission === "automatic" ? "أوتوماتيك" : "يدوي"
-  }
-
-  const getFuelTypeText = (fuelType: string) => {
-    const fuelTypes = {
-      petrol: "بنزين",
-      diesel: "ديزل",
-      electric: "كهربائي",
-      hybrid: "هجين",
-    }
-    return fuelTypes[fuelType as keyof typeof fuelTypes] || fuelType
-  }
+  }, [carId, errorMessage])
 
   const nextImage = () => {
     if (car?.images) {
@@ -116,12 +112,12 @@ export default function CarDetailsPage() {
         <Header />
         <main className="container mx-auto px-4 py-8">
           <Alert variant="destructive">
-            <AlertDescription>{error || "لم يتم العثور على السيارة"}</AlertDescription>
+            <AlertDescription>{error || t("notFound")}</AlertDescription>
           </Alert>
           <div className="mt-6">
             <Button onClick={() => router.back()}>
-              <ArrowRight className="h-4 w-4 ml-2" />
-              العودة
+              <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" />
+              {tRoot("common.back")}
             </Button>
           </div>
         </main>
@@ -133,8 +129,8 @@ export default function CarDetailsPage() {
 
   // The API tracks availability as a boolean; there is no "maintenance" state.
   const availabilityBadge = car.isAvailable
-    ? { text: "متاحة للحجز", variant: "default" as const }
-    : { text: "غير متاحة", variant: "secondary" as const }
+    ? { text: tRoot("enums.availability.available"), variant: "default" as const }
+    : { text: tRoot("enums.availability.unavailable"), variant: "secondary" as const }
 
   return (
     <div className="min-h-screen">
@@ -144,11 +140,11 @@ export default function CarDetailsPage() {
         {/* Breadcrumb */}
         <nav className="flex items-center gap-2 text-sm text-muted-foreground mb-6">
           <Link href="/" className="hover:text-primary">
-            الرئيسية
+            {tRoot("nav.home")}
           </Link>
           <span>/</span>
           <Link href="/cars" className="hover:text-primary">
-            السيارات
+            {tRoot("nav.cars")}
           </Link>
           <span>/</span>
           <span className="text-foreground">{car.name}</span>
@@ -158,7 +154,7 @@ export default function CarDetailsPage() {
           {/* Main Content */}
           <div className="lg:col-span-2 space-y-6">
             {/* Image Gallery */}
-            <Card className="overflow-hidden">
+            <Card className="overflow-hidden py-0">
               <div className="relative">
                 <img
                   src={car.images?.[currentImageIndex] || "/placeholder.svg?height=400&width=600&query=car"}
@@ -172,18 +168,20 @@ export default function CarDetailsPage() {
                     <Button
                       variant="secondary"
                       size="sm"
-                      className="absolute left-4 top-1/2 -translate-y-1/2"
+                      className="absolute start-4 top-1/2 -translate-y-1/2"
                       onClick={prevImage}
+                      aria-label={t("previousImage")}
                     >
-                      <ChevronRight className="h-4 w-4" />
+                      <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" />
                     </Button>
                     <Button
                       variant="secondary"
                       size="sm"
-                      className="absolute right-4 top-1/2 -translate-y-1/2"
+                      className="absolute end-4 top-1/2 -translate-y-1/2"
                       onClick={nextImage}
+                      aria-label={t("nextImage")}
                     >
-                      <ChevronLeft className="h-4 w-4" />
+                      <ChevronRight className="h-4 w-4 rtl:-scale-x-100" />
                     </Button>
 
                     {/* Image Indicators */}
@@ -195,6 +193,7 @@ export default function CarDetailsPage() {
                             index === currentImageIndex ? "bg-white" : "bg-white/50"
                           }`}
                           onClick={() => setCurrentImageIndex(index)}
+                          aria-label={t("showImage", { number: number(index + 1) })}
                         />
                       ))}
                     </div>
@@ -202,16 +201,16 @@ export default function CarDetailsPage() {
                 )}
 
                 {/* Status Badge */}
-                <div className="absolute top-4 right-4">
+                <div className="absolute top-4 end-4">
                   <Badge variant={availabilityBadge.variant}>{availabilityBadge.text}</Badge>
                 </div>
 
                 {/* Rating */}
                 {car.rating > 0 && (
-                  <div className="absolute top-4 left-4 bg-black/70 text-white px-3 py-1 rounded flex items-center gap-1">
-                    <Star className="h-4 w-4 fill-blue-400 text-blue-400" />
+                  <div className="absolute top-4 start-4 bg-black/70 text-white px-3 py-1 rounded flex items-center gap-1">
+                    <Star className="h-4 w-4 fill-amber-500 text-amber-500" />
                     <span>{car.rating.toFixed(1)}</span>
-                    <span className="text-sm">({car.reviewsCount})</span>
+                    <span className="text-sm">({tRoot("common.reviews", { count: car.reviewsCount })})</span>
                   </div>
                 )}
               </div>
@@ -220,75 +219,84 @@ export default function CarDetailsPage() {
             {/* Car Details */}
             <Card>
               <CardHeader>
-                <div className="flex items-start justify-between">
+                <div className="flex flex-wrap items-start justify-between gap-4">
                   <div>
-                    <CardTitle className="text-2xl">{car.name}</CardTitle>
-                    <p className="text-muted-foreground mt-1">{car.category}</p>
+                    <CardTitle as="h1" className="text-2xl leading-tight">{car.name}</CardTitle>
+                    <p className="text-muted-foreground mt-1">{tRoot(`enums.category.${car.category}`)}</p>
                   </div>
-                  <div className="text-left">
-                    <div className="text-3xl font-bold text-primary">{car.pricePerDay} ريال</div>
-                    <div className="text-sm text-muted-foreground">لليوم الواحد</div>
+                  <div className="text-end">
+                    <div className="text-3xl font-bold text-primary">{price(car.pricePerDay)}</div>
+                    <div className="text-sm text-muted-foreground">{tRoot("common.perDay")}</div>
                   </div>
                 </div>
               </CardHeader>
               <CardContent className="space-y-6">
                 {/* Specifications */}
                 <div>
-                  <h3 className="font-semibold mb-4">المواصفات</h3>
+                  <h2 className="font-semibold mb-4">{t("specs")}</h2>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                     <div className="flex items-center gap-2">
                       <Settings className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm">{getTransmissionText(car.transmission)}</span>
+                      <span className="text-sm">{tRoot(`enums.transmission.${car.transmission}`)}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <Users className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm">{car.seats} مقاعد</span>
+                      <span className="text-sm">{tRoot("common.seats", { count: car.seats })}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <Fuel className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm">{getFuelTypeText(car.fuelType)}</span>
+                      <span className="text-sm">{tRoot(`enums.fuel.${car.fuelType}`)}</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <MapPin className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm">{car.location}</span>
-                    </div>
+                    {car.location && (
+                      <div className="flex items-center gap-2">
+                        <MapPin className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm" dir="auto">{car.location}</span>
+                      </div>
+                    )}
                     <div className="flex items-center gap-2">
                       <Calendar className="h-4 w-4 text-muted-foreground" />
                       <span className="text-sm">{car.year}</span>
                     </div>
+                    {car.mileage != null && (
+                      <div className="flex items-center gap-2">
+                        <Gauge className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm">{tRoot("common.kilometres", { amount: number(car.mileage) })}</span>
+                      </div>
+                    )}
+                    {car.doors != null && (
+                      <div className="flex items-center gap-2">
+                        <Shield className="h-4 w-4 text-muted-foreground" />
+                        <span className="text-sm">{tRoot("common.doors", { count: car.doors })}</span>
+                      </div>
+                    )}
                     <div className="flex items-center gap-2">
-                      <Gauge className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm">{car.mileage?.toLocaleString() ?? "-"} كم</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Shield className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm">{car.doors} أبواب</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm">{car.airConditioning ? "مكيف" : "بدون مكيف"}</span>
+                      <span className="text-sm">{car.airConditioning ? t("airConditioning") : t("noAirConditioning")}</span>
                     </div>
                   </div>
                 </div>
 
-                <Separator />
-
                 {/* Description */}
-                <div>
-                  <h3 className="font-semibold mb-3">الوصف</h3>
-                  <p className="text-muted-foreground leading-relaxed">{car.description}</p>
-                </div>
+                {car.description && (
+                  <>
+                    <Separator />
+                    <div>
+                      <h2 className="font-semibold mb-3">{t("description")}</h2>
+                      <p className="text-muted-foreground leading-relaxed" dir="auto">{car.description}</p>
+                    </div>
+                  </>
+                )}
 
                 {/* Features */}
                 {car.features && car.features.length > 0 && (
                   <>
                     <Separator />
                     <div>
-                      <h3 className="font-semibold mb-3">المميزات</h3>
+                      <h2 className="font-semibold mb-3">{t("features")}</h2>
                       <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
                         {car.features.map((feature, index) => (
                           <div key={index} className="flex items-center gap-2 text-sm">
                             <div className="w-1.5 h-1.5 bg-primary rounded-full"></div>
-                            {feature}
+                            <span dir="auto">{feature}</span>
                           </div>
                         ))}
                       </div>
@@ -304,27 +312,27 @@ export default function CarDetailsPage() {
             {/* Booking Card */}
             <Card>
               <CardHeader>
-                <CardTitle>احجز هذه السيارة</CardTitle>
+                <CardTitle>{t("bookTitle")}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="text-center">
-                  <div className="text-3xl font-bold text-primary">{car.pricePerDay} ريال</div>
-                  <div className="text-sm text-muted-foreground">لليوم الواحد</div>
+                  <div className="text-3xl font-bold text-primary">{price(car.pricePerDay)}</div>
+                  <div className="text-sm text-muted-foreground">{tRoot("common.perDay")}</div>
                 </div>
 
                 {car.isAvailable ? (
                   <Button className="w-full" size="lg" asChild>
-                    <Link href={`/cars/${car.id}/book`}>احجز الآن</Link>
+                    <Link href={`/cars/${car.id}/book`}>{tRoot("common.bookNow")}</Link>
                   </Button>
                 ) : (
                   <Button className="w-full" size="lg" disabled>
-                    غير متاحة حالياً
+                    {t("unavailableNow")}
                   </Button>
                 )}
 
                 <div className="text-center">
                   <Button variant="outline" className="w-full bg-transparent" asChild>
-                    <Link href="/contact">اتصل بنا للاستفسار</Link>
+                    <Link href="/contact">{t("ask")}</Link>
                   </Button>
                 </div>
               </CardContent>
@@ -333,15 +341,21 @@ export default function CarDetailsPage() {
             {/* Contact Info */}
             <Card>
               <CardHeader>
-                <CardTitle>تحتاج مساعدة؟</CardTitle>
+                <CardTitle>{t("helpTitle")}</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="text-sm text-muted-foreground">
-                  فريق خدمة العملاء متاح لمساعدتك في اختيار السيارة المناسبة
+                  {t("helpBody")}
                 </div>
                 <div className="space-y-2">
-                  <div className="text-sm">📞 +966 50 123 4567</div>
-                  <div className="text-sm">✉️ info@carrental.sa</div>
+                  <div className="flex items-center gap-2 text-sm">
+                    <Phone className="h-4 w-4 text-muted-foreground" />
+                    <bdi dir="ltr">{SITE.phone}</bdi>
+                  </div>
+                  <div className="flex items-center gap-2 text-sm">
+                    <Mail className="h-4 w-4 text-muted-foreground" />
+                    <bdi dir="ltr">{SITE.email}</bdi>
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -351,7 +365,7 @@ export default function CarDetailsPage() {
         {/* Similar Cars */}
         {similarCars.length > 0 && (
           <div className="mt-12">
-            <h2 className="text-2xl font-bold mb-6">سيارات مشابهة</h2>
+            <h2 className="text-2xl font-bold mb-6">{t("similar")}</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {similarCars.slice(0, 4).map((similarCar) => (
                 <CarCard key={similarCar.id} car={similarCar} />

@@ -2,6 +2,9 @@
 
 import { useState, useEffect } from "react"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
+import { useErrorMessage } from "@/hooks/use-error-message"
+import { useFormat } from "@/hooks/use-format"
 import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
 import { ProtectedRoute } from "@/components/auth/protected-route"
@@ -19,7 +22,29 @@ import {
   type PaymentStatus,
 } from "@/lib/bookings"
 
+type BadgeVariant = "default" | "secondary" | "destructive" | "outline"
+
+const STATUS_VARIANTS: Record<BookingStatus, BadgeVariant> = {
+  pending: "secondary",
+  confirmed: "default",
+  active: "default",
+  completed: "outline",
+  cancelled: "destructive",
+}
+
+const PAYMENT_VARIANTS: Record<PaymentStatus, BadgeVariant> = {
+  pending: "secondary",
+  paid: "default",
+  failed: "destructive",
+  refunded: "outline",
+}
+
 export default function MyBookingsPage() {
+  const t = useTranslations("bookings")
+  const tCommon = useTranslations("common")
+  const tEnums = useTranslations("enums")
+  const errorMessage = useErrorMessage()
+  const { price, day } = useFormat()
   const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -47,7 +72,7 @@ export default function MyBookingsPage() {
         total: response.total,
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : "حدث خطأ أثناء جلب الحجوزات")
+      setError(errorMessage(err, "bookings.loadFailed"))
     } finally {
       setLoading(false)
     }
@@ -73,35 +98,14 @@ export default function MyBookingsPage() {
   }
 
   const cancelBooking = async (bookingId: string) => {
-    if (!confirm("هل أنت متأكد من إلغاء هذا الحجز؟")) return
+    if (!confirm(t("cancelConfirm"))) return
 
     try {
       await bookingsService.cancelBooking(bookingId)
       loadBookings() // Reload bookings
     } catch (err) {
-      setError(err instanceof Error ? err.message : "فشل في إلغاء الحجز")
+      setError(errorMessage(err, "bookings.cancelFailed"))
     }
-  }
-
-  const getStatusBadge = (status: string) => {
-    const statusConfig = {
-      pending: { text: "في الانتظار", variant: "secondary" as const },
-      confirmed: { text: "مؤكد", variant: "default" as const },
-      active: { text: "نشط", variant: "default" as const },
-      completed: { text: "مكتمل", variant: "outline" as const },
-      cancelled: { text: "ملغي", variant: "destructive" as const },
-    }
-    return statusConfig[status as keyof typeof statusConfig] || { text: status, variant: "secondary" as const }
-  }
-
-  const getPaymentStatusBadge = (status: string) => {
-    const statusConfig = {
-      pending: { text: "في الانتظار", variant: "secondary" as const },
-      paid: { text: "تم الدفع", variant: "default" as const },
-      failed: { text: "فشل", variant: "destructive" as const },
-      refunded: { text: "مسترد", variant: "outline" as const },
-    }
-    return statusConfig[status as keyof typeof statusConfig] || { text: status, variant: "secondary" as const }
   }
 
   return (
@@ -111,56 +115,56 @@ export default function MyBookingsPage() {
 
         <main className="container mx-auto px-4 py-8">
           <div className="mb-8">
-            <h1 className="text-3xl font-bold mb-2">حجوزاتي</h1>
-            <p className="text-muted-foreground">إدارة وعرض جميع حجوزاتك</p>
+            <h1 className="text-3xl font-bold mb-2">{t("title")}</h1>
+            <p className="text-muted-foreground">{t("subtitle")}</p>
           </div>
 
           {/* Filters */}
-          <Card className="mb-6">
+          <Card className="mb-6 py-0">
             <CardContent className="p-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">حالة الحجز</label>
+                  <label htmlFor="status-filter" className="text-sm font-medium">{t("status")}</label>
                   <Select
                     value={filters.status || "all"}
                     onValueChange={(value) => handleFilterChange("status", value === "all" ? undefined : (value as BookingStatus))}
                   >
-                    <SelectTrigger>
-                      <SelectValue placeholder="جميع الحالات" />
+                    <SelectTrigger id="status-filter">
+                      <SelectValue placeholder={t("allStatuses")} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">جميع الحالات</SelectItem>
-                      <SelectItem value="pending">في الانتظار</SelectItem>
-                      <SelectItem value="confirmed">مؤكد</SelectItem>
-                      <SelectItem value="active">نشط</SelectItem>
-                      <SelectItem value="completed">مكتمل</SelectItem>
-                      <SelectItem value="cancelled">ملغي</SelectItem>
+                      <SelectItem value="all">{t("allStatuses")}</SelectItem>
+                      <SelectItem value="pending">{tEnums("bookingStatus.pending")}</SelectItem>
+                      <SelectItem value="confirmed">{tEnums("bookingStatus.confirmed")}</SelectItem>
+                      <SelectItem value="active">{tEnums("bookingStatus.active")}</SelectItem>
+                      <SelectItem value="completed">{tEnums("bookingStatus.completed")}</SelectItem>
+                      <SelectItem value="cancelled">{tEnums("bookingStatus.cancelled")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-sm font-medium">حالة الدفع</label>
+                  <label htmlFor="payment-filter" className="text-sm font-medium">{t("paymentStatus")}</label>
                   <Select
                     value={filters.paymentStatus || "all"}
                     onValueChange={(value) => handleFilterChange("paymentStatus", value === "all" ? undefined : (value as PaymentStatus))}
                   >
-                    <SelectTrigger>
-                      <SelectValue placeholder="جميع حالات الدفع" />
+                    <SelectTrigger id="payment-filter">
+                      <SelectValue placeholder={t("allPaymentStatuses")} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">جميع حالات الدفع</SelectItem>
-                      <SelectItem value="pending">في الانتظار</SelectItem>
-                      <SelectItem value="paid">تم الدفع</SelectItem>
-                      <SelectItem value="failed">فشل</SelectItem>
-                      <SelectItem value="refunded">مسترد</SelectItem>
+                      <SelectItem value="all">{t("allPaymentStatuses")}</SelectItem>
+                      <SelectItem value="pending">{tEnums("bookingPayment.pending")}</SelectItem>
+                      <SelectItem value="paid">{tEnums("bookingPayment.paid")}</SelectItem>
+                      <SelectItem value="failed">{tEnums("bookingPayment.failed")}</SelectItem>
+                      <SelectItem value="refunded">{tEnums("bookingPayment.refunded")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div className="flex items-end">
                   <Button variant="outline" onClick={() => loadBookings()} disabled={loading}>
-                    {loading ? "جاري التحديث..." : "تحديث"}
+                    {loading ? tCommon("refreshing") : tCommon("refresh")}
                   </Button>
                 </div>
               </div>
@@ -189,11 +193,8 @@ export default function MyBookingsPage() {
           {!loading && bookings.length > 0 && (
             <div className="space-y-4">
               {bookings.map((booking) => {
-                const statusBadge = getStatusBadge(booking.status)
-                const paymentStatusBadge = getPaymentStatusBadge(booking.paymentStatus)
-
                 return (
-                  <Card key={booking.id}>
+                  <Card key={booking.id} className="py-0">
                     <CardContent className="p-6">
                       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
                         {/* Car Info */}
@@ -206,13 +207,17 @@ export default function MyBookingsPage() {
                                 className="w-20 h-14 object-cover rounded"
                               />
                               <div className="flex-1">
-                                <h3 className="font-semibold">{booking.car.name}</h3>
+                                <h2 className="font-semibold">{booking.car.name}</h2>
                                 <p className="text-sm text-muted-foreground">
                                   {booking.car.brand} {booking.car.model}
                                 </p>
                                 <div className="flex gap-2 mt-2">
-                                  <Badge variant={statusBadge.variant}>{statusBadge.text}</Badge>
-                                  <Badge variant={paymentStatusBadge.variant}>{paymentStatusBadge.text}</Badge>
+                                  <Badge variant={STATUS_VARIANTS[booking.status]}>
+                                    {tEnums(`bookingStatus.${booking.status}`)}
+                                  </Badge>
+                                  <Badge variant={PAYMENT_VARIANTS[booking.paymentStatus]}>
+                                    {tEnums(`bookingPayment.${booking.paymentStatus}`)}
+                                  </Badge>
                                 </div>
                               </div>
                             </div>
@@ -224,38 +229,38 @@ export default function MyBookingsPage() {
                           <div className="flex items-center gap-2 text-sm">
                             <Calendar className="h-4 w-4 text-muted-foreground" />
                             <span>
-                              {new Date(booking.startDate).toLocaleDateString("ar-SA")} -{" "}
-                              {new Date(booking.endDate).toLocaleDateString("ar-SA")}
+                              {tCommon("dateRange", { start: day(booking.startDate), end: day(booking.endDate) })}
                             </span>
                           </div>
                           <div className="flex items-center gap-2 text-sm">
                             <MapPin className="h-4 w-4 text-muted-foreground" />
                             <span>{booking.pickupLocation}</span>
                           </div>
-                          <div className="text-sm text-muted-foreground">
-                            {booking.totalDays} يوم - {booking.totalAmount} ريال
+                          <div className="flex gap-3 text-sm text-muted-foreground">
+                            <span>{tCommon("days", { count: booking.totalDays })}</span>
+                            <span>{price(booking.totalAmount)}</span>
                           </div>
                         </div>
 
                         {/* Actions */}
                         <div className="flex flex-col gap-2">
                           <Button variant="outline" size="sm" asChild>
-                            <Link href={`/bookings/${booking.id}`}>
-                              <Eye className="h-4 w-4 ml-2" />
-                              عرض التفاصيل
+                            <Link href={`/bookings/${booking.id}/confirmation`}>
+                              <Eye className="h-4 w-4" />
+                              {tCommon("viewDetails")}
                             </Link>
                           </Button>
 
                           {booking.status === "pending" && (
                             <Button variant="destructive" size="sm" onClick={() => cancelBooking(booking.id)}>
-                              <X className="h-4 w-4 ml-2" />
-                              إلغاء الحجز
+                              <X className="h-4 w-4" />
+                              {t("cancel")}
                             </Button>
                           )}
 
                           {booking.paymentStatus === "pending" && (
                             <Button size="sm" asChild>
-                              <Link href={`/bookings/${booking.id}/payment`}>إكمال الدفع</Link>
+                              <Link href={`/bookings/${booking.id}/payment`}>{t("completePayment")}</Link>
                             </Button>
                           )}
                         </div>
@@ -273,10 +278,10 @@ export default function MyBookingsPage() {
               <div className="bg-muted rounded-full w-24 h-24 flex items-center justify-center mx-auto mb-4">
                 <Car className="h-12 w-12 text-muted-foreground" />
               </div>
-              <h3 className="text-xl font-semibold mb-2">لا توجد حجوزات</h3>
-              <p className="text-muted-foreground mb-4">لم تقم بأي حجوزات بعد</p>
+              <h2 className="text-xl font-semibold mb-2">{t("emptyTitle")}</h2>
+              <p className="text-muted-foreground mb-4">{t("emptyBody")}</p>
               <Button asChild>
-                <Link href="/cars">تصفح السيارات</Link>
+                <Link href="/cars">{tCommon("browseCars")}</Link>
               </Button>
             </div>
           )}
@@ -289,8 +294,8 @@ export default function MyBookingsPage() {
                 onClick={() => handlePageChange(pagination.page - 1)}
                 disabled={pagination.page === 1}
               >
-                <ChevronRight className="h-4 w-4" />
-                السابق
+                <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" />
+                {tCommon("previous")}
               </Button>
 
               <div className="flex gap-1">
@@ -324,8 +329,8 @@ export default function MyBookingsPage() {
                 onClick={() => handlePageChange(pagination.page + 1)}
                 disabled={pagination.page === pagination.totalPages}
               >
-                التالي
-                <ChevronLeft className="h-4 w-4" />
+                {tCommon("next")}
+                <ChevronRight className="h-4 w-4 rtl:-scale-x-100" />
               </Button>
             </div>
           )}

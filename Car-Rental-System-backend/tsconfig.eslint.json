@@ -2,6 +2,11 @@
   // The build config excludes tests so they stay out of dist. ESLint needs them in
   // a project to type-check its rules, so it uses this one instead.
   "extends": "./tsconfig.json",
+  // The base config only loads node types, so editors flag describe, it and
+  // expect in every test file. Load jest types here too.
+  "compilerOptions": {
+    "types": ["node", "jest"]
+  },
   "include": ["src/**/*.ts", "test/**/*.ts", "*.ts"],
   "exclude": ["node_modules", "dist"]
 }

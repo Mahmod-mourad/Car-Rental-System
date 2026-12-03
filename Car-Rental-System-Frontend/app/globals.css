@@ -16,10 +16,10 @@
   --secondary: #f3f4f6;     /* Light gray */
   --secondary-foreground: #111827;
   --muted: #f9fafb;
-  --muted-foreground: #6b7280;
+  --muted-foreground: #5b6472;
   --accent: #f3f4f6;
   --accent-foreground: #111827;
-  --destructive: #ef4444;   /* Keeping red for errors */
+  --destructive: #dc2626;   /* Keeping red for errors */
   --destructive-foreground: #ffffff;
   --border: #e5e7eb;
   --input: #e5e7eb;
@@ -42,6 +42,26 @@
   --sidebar-accent-foreground: #1e293b;
   --sidebar-border: #e2e8f0;
   --sidebar-ring: #3b82f6;
+
+  --font-ui: var(--font-plex);
+}
+
+:root[lang="ar"] {
+  --font-ui: var(--font-plex-arabic);
+}
+
+/* Letter spacing breaks the joins between Arabic letters. Unlayered so it beats tracking-* utilities. */
+:root[lang="ar"] * {
+  letter-spacing: normal;
+}
+
+/* Arabic letters sit taller and deeper than Latin ones, so lines need more room. */
+:root[lang="ar"] p {
+  line-height: 1.75;
+}
+
+:root[lang="ar"] :is(h1, h2, h3) {
+  line-height: 1.35;
 }
 
 .dark {
@@ -84,6 +104,7 @@
 }
 
 @theme inline {
+  --font-sans: var(--font-ui), ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -124,23 +145,31 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50 transition-colors duration-200;
+    @apply border-border outline-ring/50;
     -webkit-tap-highlight-color: transparent;
   }
   
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: 'rlig' 1, 'calt' 1;
+    caret-color: var(--primary);
+    accent-color: var(--primary);
   }
 
-  /* RTL support for Arabic */
-  [dir="rtl"] {
-    direction: rtl;
+  h1, h2, h3 {
+    text-wrap: balance;
   }
 
-  /* Smooth scrolling */
-  html {
-    scroll-behavior: smooth;
+  p {
+    text-wrap: pretty;
+  }
+
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+
+  a {
+    text-underline-offset: 4px;
   }
 
   /* Custom scrollbar styling */
@@ -153,21 +182,30 @@
   }
 
   ::-webkit-scrollbar-thumb {
-    @apply bg-primary/30 rounded-full hover:bg-primary/50 transition-colors;
+    @apply bg-primary/30 rounded-full hover:bg-primary/50;
   }
 
   /* Selection styling */
   ::selection {
-    @apply bg-primary/20 text-primary-foreground;
+    @apply bg-primary/20 text-foreground;
   }
 
   /* Focus styles */
   :focus-visible {
-    @apply ring-2 ring-ring ring-offset-2 ring-offset-background outline-none rounded;
+    @apply ring-2 ring-ring ring-offset-2 ring-offset-background outline-none;
   }
 
-  /* Button and interactive elements */
-  button, [role="button"], .btn {
-    @apply transition-all duration-200 active:scale-95;
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }

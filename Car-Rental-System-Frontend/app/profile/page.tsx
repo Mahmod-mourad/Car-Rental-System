@@ -3,6 +3,8 @@
 import type React from "react"
 
 import { useState, useEffect } from "react"
+import Link from "next/link"
+import { useTranslations } from "next-intl"
 import { useAuth } from "@/contexts/auth-context"
 import { displayName } from "@/lib/auth"
 import { Header } from "@/components/layout/header"
@@ -15,9 +17,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Separator } from "@/components/ui/separator"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
-import { User, Mail, Phone, Calendar, Shield, Edit, Save, X } from "lucide-react"
+import { User, Mail, Phone, Calendar, Shield, Edit, Save, X, Settings } from "lucide-react"
+import { useErrorMessage } from "@/hooks/use-error-message"
+import { useFormat } from "@/hooks/use-format"
 
 export default function ProfilePage() {
+  const t = useTranslations("profile")
+  const tCommon = useTranslations("common")
+  const tNav = useTranslations("nav")
+  const tEnums = useTranslations("enums")
+  const errorMessage = useErrorMessage()
+  const { date } = useFormat()
   const { user, logout } = useAuth()
   const [loading, setLoading] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -69,10 +79,10 @@ export default function ProfilePage() {
       // For now, we'll simulate the update
       await new Promise((resolve) => setTimeout(resolve, 1000))
 
-      setSuccess("تم تحديث الملف الشخصي بنجاح")
+      setSuccess(t("updated"))
       setEditing(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "حدث خطأ أثناء تحديث الملف الشخصي")
+      setError(errorMessage(err, "profile.updateFailed"))
     } finally {
       setLoading(false)
     }
@@ -85,13 +95,13 @@ export default function ProfilePage() {
     setSuccess("")
 
     if (passwordData.newPassword !== passwordData.confirmPassword) {
-      setError("كلمات المرور الجديدة غير متطابقة")
+      setError(t("passwordMismatch"))
       setChangingPassword(false)
       return
     }
 
     if (passwordData.newPassword.length < 6) {
-      setError("كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل")
+      setError(t("passwordTooShort"))
       setChangingPassword(false)
       return
     }
@@ -100,14 +110,14 @@ export default function ProfilePage() {
       // In a real app, you would have a change password endpoint
       await new Promise((resolve) => setTimeout(resolve, 1000))
 
-      setSuccess("تم تغيير كلمة المرور بنجاح")
+      setSuccess(t("passwordChanged"))
       setPasswordData({
         currentPassword: "",
         newPassword: "",
         confirmPassword: "",
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : "حدث خطأ أثناء تغيير كلمة المرور")
+      setError(errorMessage(err, "profile.passwordFailed"))
     } finally {
       setChangingPassword(false)
     }
@@ -149,8 +159,8 @@ export default function ProfilePage() {
         <main className="container mx-auto px-4 py-8">
           <div className="max-w-4xl mx-auto">
             <div className="mb-8">
-              <h1 className="text-3xl font-bold mb-2">الملف الشخصي</h1>
-              <p className="text-muted-foreground">إدارة معلوماتك الشخصية وإعدادات الحساب</p>
+              <h1 className="text-3xl font-bold mb-2">{t("title")}</h1>
+              <p className="text-muted-foreground">{t("subtitle")}</p>
             </div>
 
             {/* Success/Error Messages */}
@@ -182,20 +192,20 @@ export default function ProfilePage() {
                         </AvatarFallback>
                       </Avatar>
 
-                      <div>
+                      <div className="break-words">
                         <h2 className="text-xl font-semibold">{displayName(user)}</h2>
                         <p className="text-muted-foreground">{user.email}</p>
                       </div>
 
                       <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
                         <Calendar className="h-4 w-4" />
-                        <span>عضو منذ {user.createdAt ? new Date(user.createdAt).toLocaleDateString("ar-SA") : "-"}</span>
+                        <span>{t("memberSince", { date: user.createdAt ? date(user.createdAt) : "-" })}</span>
                       </div>
 
                       <div className="flex items-center justify-center gap-2">
                         <Shield className="h-4 w-4 text-primary" />
                         <span className="text-sm font-medium">
-                          {user.role === "admin" ? "مدير" : user.role === "agent" ? "موظف" : "عضو"}
+                          {tEnums(`role.${user.role}`)}
                         </span>
                       </div>
                     </div>
@@ -208,17 +218,17 @@ export default function ProfilePage() {
                 {/* Personal Information */}
                 <Card>
                   <CardHeader className="flex flex-row items-center justify-between">
-                    <CardTitle>المعلومات الشخصية</CardTitle>
+                    <CardTitle>{t("personalTitle")}</CardTitle>
                     {!editing ? (
                       <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-                        <Edit className="h-4 w-4 ml-2" />
-                        تعديل
+                        <Edit className="h-4 w-4" />
+                        {tCommon("edit")}
                       </Button>
                     ) : (
                       <div className="flex gap-2">
                         <Button variant="outline" size="sm" onClick={cancelEdit}>
-                          <X className="h-4 w-4 ml-2" />
-                          إلغاء
+                          <X className="h-4 w-4" />
+                          {tCommon("cancel")}
                         </Button>
                       </div>
                     )}
@@ -227,15 +237,15 @@ export default function ProfilePage() {
                     <form onSubmit={handleSaveProfile} className="space-y-4">
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                          <Label htmlFor="name">الاسم الكامل</Label>
+                          <Label htmlFor="name">{t("name")}</Label>
                           <div className="relative">
-                            <User className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
+                            <User className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
                             <Input
                               id="name"
                               name="name"
                               value={formData.name}
                               onChange={handleInputChange}
-                              className="pr-10"
+                              className="ps-10"
                               disabled={!editing}
                               required
                             />
@@ -243,16 +253,16 @@ export default function ProfilePage() {
                         </div>
 
                         <div className="space-y-2">
-                          <Label htmlFor="email">البريد الإلكتروني</Label>
-                          <div className="relative">
-                            <Mail className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
+                          <Label htmlFor="email">{t("email")}</Label>
+                          <div className="relative" dir="ltr">
+                            <Mail className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
                             <Input
                               id="email"
                               name="email"
                               type="email"
                               value={formData.email}
                               onChange={handleInputChange}
-                              className="pr-10"
+                              className="ps-10"
                               disabled={!editing}
                               required
                             />
@@ -261,16 +271,16 @@ export default function ProfilePage() {
                       </div>
 
                       <div className="space-y-2">
-                        <Label htmlFor="phone">رقم الهاتف</Label>
-                        <div className="relative">
-                          <Phone className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
+                        <Label htmlFor="phone">{t("phone")}</Label>
+                        <div className="relative" dir="ltr">
+                          <Phone className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
                           <Input
                             id="phone"
                             name="phone"
                             type="tel"
                             value={formData.phone}
                             onChange={handleInputChange}
-                            className="pr-10"
+                            className="ps-10"
                             disabled={!editing}
                           />
                         </div>
@@ -278,8 +288,8 @@ export default function ProfilePage() {
 
                       {editing && (
                         <Button type="submit" disabled={loading}>
-                          <Save className="h-4 w-4 ml-2" />
-                          {loading ? "جاري الحفظ..." : "حفظ التغييرات"}
+                          <Save className="h-4 w-4" />
+                          {loading ? tCommon("saving") : tCommon("saveChanges")}
                         </Button>
                       )}
                     </form>
@@ -289,16 +299,18 @@ export default function ProfilePage() {
                 {/* Change Password */}
                 <Card>
                   <CardHeader>
-                    <CardTitle>تغيير كلمة المرور</CardTitle>
+                    <CardTitle>{t("passwordTitle")}</CardTitle>
                   </CardHeader>
                   <CardContent>
                     <form onSubmit={handleChangePassword} className="space-y-4">
                       <div className="space-y-2">
-                        <Label htmlFor="currentPassword">كلمة المرور الحالية</Label>
+                        <Label htmlFor="currentPassword">{t("currentPassword")}</Label>
                         <Input
                           id="currentPassword"
                           name="currentPassword"
                           type="password"
+                          dir="ltr"
+                          className="text-start"
                           value={passwordData.currentPassword}
                           onChange={handlePasswordChange}
                           required
@@ -307,11 +319,13 @@ export default function ProfilePage() {
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                          <Label htmlFor="newPassword">كلمة المرور الجديدة</Label>
+                          <Label htmlFor="newPassword">{t("newPassword")}</Label>
                           <Input
                             id="newPassword"
                             name="newPassword"
                             type="password"
+                            dir="ltr"
+                            className="text-start"
                             value={passwordData.newPassword}
                             onChange={handlePasswordChange}
                             required
@@ -319,11 +333,13 @@ export default function ProfilePage() {
                         </div>
 
                         <div className="space-y-2">
-                          <Label htmlFor="confirmPassword">تأكيد كلمة المرور الجديدة</Label>
+                          <Label htmlFor="confirmPassword">{t("confirmPassword")}</Label>
                           <Input
                             id="confirmPassword"
                             name="confirmPassword"
                             type="password"
+                            dir="ltr"
+                            className="text-start"
                             value={passwordData.confirmPassword}
                             onChange={handlePasswordChange}
                             required
@@ -332,7 +348,7 @@ export default function ProfilePage() {
                       </div>
 
                       <Button type="submit" disabled={changingPassword}>
-                        {changingPassword ? "جاري التغيير..." : "تغيير كلمة المرور"}
+                        {changingPassword ? t("changing") : t("changePassword")}
                       </Button>
                     </form>
                   </CardContent>
@@ -341,17 +357,23 @@ export default function ProfilePage() {
                 {/* Account Actions */}
                 <Card>
                   <CardHeader>
-                    <CardTitle>إعدادات الحساب</CardTitle>
+                    <CardTitle>{t("accountTitle")}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
+                    <Button variant="outline" asChild>
+                      <Link href="/settings">
+                        <Settings className="h-4 w-4" />
+                        {tNav("settings")}
+                      </Link>
+                    </Button>
                     <Separator />
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-4">
                       <div>
-                        <h3 className="font-medium text-destructive">تسجيل الخروج</h3>
-                        <p className="text-sm text-muted-foreground">تسجيل الخروج من جميع الأجهزة</p>
+                        <h3 className="font-medium text-destructive">{tCommon("logOut")}</h3>
+                        <p className="text-sm text-muted-foreground">{t("logOutHint")}</p>
                       </div>
                       <Button variant="destructive" onClick={logout}>
-                        تسجيل الخروج
+                        {tCommon("logOut")}
                       </Button>
                     </div>
                   </CardContent>

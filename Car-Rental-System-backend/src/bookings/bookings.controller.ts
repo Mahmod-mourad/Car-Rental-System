@@ -11,6 +11,7 @@ import {
   UseGuards,
   Req,
   ParseIntPipe,
+  ParseEnumPipe,
   DefaultValuePipe,
   ForbiddenException,
   NotFoundException,
@@ -219,7 +220,7 @@ export class BookingsController {
   @ApiResponse({ status: 404, description: 'Booking not found' })
   updateStatus(
     @Param('id') id: string,
-    @Param('status') status: BookingStatus,
+    @Param('status', new ParseEnumPipe(BookingStatus)) status: BookingStatus,
     @Req() req: AuthenticatedRequest,
   ) {
     return this.bookingsService.updateStatus(

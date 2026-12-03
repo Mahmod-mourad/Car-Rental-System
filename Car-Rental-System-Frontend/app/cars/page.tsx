@@ -1,16 +1,23 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { useTranslations } from "next-intl"
 import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
 import { CarCard } from "@/components/cars/car-card"
 import { CarFiltersComponent } from "@/components/cars/car-filters"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { ChevronLeft, ChevronRight } from "lucide-react"
+import { Car as CarIcon, ChevronLeft, ChevronRight } from "lucide-react"
+import { useErrorMessage } from "@/hooks/use-error-message"
+import { useFormat } from "@/hooks/use-format"
 import { carsService, type Car, type CarFilters, type CarsResponse } from "@/lib/cars"
 
 export default function CarsPage() {
+  const t = useTranslations("cars")
+  const tCommon = useTranslations("common")
+  const errorMessage = useErrorMessage()
+  const { number } = useFormat()
   const [cars, setCars] = useState<Car[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
@@ -42,7 +49,7 @@ export default function CarsPage() {
         hasPrev: response.hasPrev,
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : "حدث خطأ أثناء جلب السيارات")
+      setError(errorMessage(err, "cars.loadFailed"))
     } finally {
       setLoading(false)
     }
@@ -67,6 +74,12 @@ export default function CarsPage() {
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
 
+  const clearAll = () => {
+    const cleared = { page: 1, limit: 12 }
+    setFilters(cleared)
+    loadCars(cleared)
+  }
+
   return (
     <div className="min-h-screen">
       <Header />
@@ -74,8 +87,8 @@ export default function CarsPage() {
       <main className="container mx-auto px-4 py-8">
         {/* Page Header */}
         <div className="mb-8">
-          <h1 className="text-3xl font-bold mb-2">جميع السيارات</h1>
-          <p className="text-muted-foreground">اختر من مجموعة واسعة من السيارات المتاحة للإيجار</p>
+          <h1 className="text-3xl font-bold mb-2">{t("title")}</h1>
+          <p className="text-muted-foreground">{t("subtitle")}</p>
         </div>
 
         {/* Filters */}
@@ -92,11 +105,11 @@ export default function CarsPage() {
         {!loading && (
           <div className="mb-6 flex items-center justify-between">
             <p className="text-muted-foreground">
-              عرض {cars.length} من أصل {pagination.total} سيارة
+              {t("showing", { shown: number(cars.length), total: pagination.total })}
             </p>
             {pagination.totalPages > 1 && (
               <p className="text-muted-foreground">
-                صفحة {pagination.page} من {pagination.totalPages}
+                {tCommon("pageOf", { page: number(pagination.page), total: number(pagination.totalPages) })}
               </p>
             )}
           </div>
@@ -129,7 +142,7 @@ export default function CarsPage() {
         {!loading && cars.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 mb-8">
             {cars.map((car) => (
-              <CarCard key={car.id} car={car} />
+              <CarCard key={car.id} car={car} headingLevel="h2" />
             ))}
           </div>
         )}
@@ -138,11 +151,11 @@ export default function CarsPage() {
         {!loading && cars.length === 0 && !error && (
           <div className="text-center py-12">
             <div className="bg-muted rounded-full w-24 h-24 flex items-center justify-center mx-auto mb-4">
-              <span className="text-4xl">🚗</span>
+              <CarIcon className="h-10 w-10 text-muted-foreground" aria-hidden="true" />
             </div>
-            <h3 className="text-xl font-semibold mb-2">لا توجد سيارات متاحة</h3>
-            <p className="text-muted-foreground mb-4">جرب تغيير معايير البحث أو الفلاتر</p>
-            <Button onClick={() => handleFiltersChange({ page: 1, limit: 12 })}>مسح جميع الفلاتر</Button>
+            <h2 className="text-xl font-semibold mb-2">{t("emptyTitle")}</h2>
+            <p className="text-muted-foreground mb-4">{t("emptyBody")}</p>
+            <Button onClick={clearAll}>{t("clearAll")}</Button>
           </div>
         )}
 
@@ -154,8 +167,8 @@ export default function CarsPage() {
               onClick={() => handlePageChange(pagination.page - 1)}
               disabled={!pagination.hasPrev}
             >
-              <ChevronRight className="h-4 w-4" />
-              السابق
+              <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" />
+              {tCommon("previous")}
             </Button>
 
             <div className="flex gap-1">
@@ -178,7 +191,7 @@ export default function CarsPage() {
                     size="sm"
                     onClick={() => handlePageChange(pageNum)}
                   >
-                    {pageNum}
+                    {number(pageNum)}
                   </Button>
                 )
               })}
@@ -189,8 +202,8 @@ export default function CarsPage() {
               onClick={() => handlePageChange(pagination.page + 1)}
               disabled={!pagination.hasNext}
             >
-              التالي
-              <ChevronLeft className="h-4 w-4" />
+              {tCommon("next")}
+              <ChevronRight className="h-4 w-4 rtl:-scale-x-100" />
             </Button>
           </div>
         )}

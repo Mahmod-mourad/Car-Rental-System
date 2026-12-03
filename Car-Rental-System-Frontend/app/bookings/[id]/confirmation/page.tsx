@@ -3,6 +3,9 @@
 import { useState, useEffect } from "react"
 import { useParams } from "next/navigation"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
+import { useErrorMessage } from "@/hooks/use-error-message"
+import { useFormat } from "@/hooks/use-format"
 import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
 import { ProtectedRoute } from "@/components/auth/protected-route"
@@ -10,13 +13,20 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
-import { Separator } from "@/components/ui/separator"
-import { CheckCircle, Calendar, MapPin, Phone, Mail, Download, ArrowRight } from "lucide-react"
+import { CheckCircle, XCircle, Calendar, MapPin, Phone, Mail, Printer, ArrowLeft } from "lucide-react"
 import { bookingsService, type Booking } from "@/lib/bookings"
+import { SITE } from "@/lib/site"
 
 export default function BookingConfirmationPage() {
   const params = useParams()
   const bookingId = params.id as string
+  const t = useTranslations("confirmation")
+  const tBook = useTranslations("book")
+  const tCommon = useTranslations("common")
+  const tEnums = useTranslations("enums")
+  const tErrors = useTranslations("errors")
+  const errorMessage = useErrorMessage()
+  const { price, day } = useFormat()
 
   const [booking, setBooking] = useState<Booking | null>(null)
   const [loading, setLoading] = useState(true)
@@ -30,14 +40,14 @@ export default function BookingConfirmationPage() {
         const bookingData = await bookingsService.getBookingById(bookingId)
         setBooking(bookingData)
       } catch (err) {
-        setError(err instanceof Error ? err.message : "فشل في جلب تفاصيل الحجز")
+        setError(errorMessage(err, "confirmation.loadFailed"))
       } finally {
         setLoading(false)
       }
     }
 
     loadBooking()
-  }, [bookingId])
+  }, [bookingId, errorMessage])
 
   if (loading) {
     return (
@@ -63,7 +73,7 @@ export default function BookingConfirmationPage() {
           <Header />
           <main className="container mx-auto px-4 py-8">
             <Alert variant="destructive">
-              <AlertDescription>{error || "لم يتم العثور على الحجز"}</AlertDescription>
+              <AlertDescription>{error || tErrors("bookingNotFound")}</AlertDescription>
             </Alert>
           </main>
           <Footer />
@@ -71,6 +81,12 @@ export default function BookingConfirmationPage() {
       </ProtectedRoute>
     )
   }
+
+  // A new booking stays pending until the team receives the payment.
+  const isConfirmed = ["confirmed", "active", "completed"].includes(booking.status)
+  // The bookings list links here for cancelled bookings too.
+  const isCancelled = booking.status === "cancelled"
+  const StatusIcon = isCancelled ? XCircle : CheckCircle
 
   return (
     <ProtectedRoute>
@@ -82,10 +98,19 @@ export default function BookingConfirmationPage() {
             {/* Success Header */}
             <div className="text-center mb-8">
               <div className="bg-blue-100 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4">
-<CheckCircle className="h-10 w-10 text-blue-600" />
+                <StatusIcon className="h-10 w-10 text-blue-600" />
               </div>
-              <h1 className="text-3xl font-bold text-blue-600 mb-2">تم تأكيد حجزك بنجاح!</h1>
-              <p className="text-muted-foreground">رقم الحجز: #{booking.id.slice(-8).toUpperCase()}</p>
+              <h1 className="text-3xl font-bold text-blue-600 mb-2">
+                {isCancelled ? t("titleCancelled") : isConfirmed ? t("titleConfirmed") : t("titlePending")}
+              </h1>
+              {!isConfirmed && !isCancelled && (
+                <p className="text-muted-foreground mb-2">
+                  {booking.paymentStatus === "paid" ? t("bodyPaid") : t("bodyPending")}
+                </p>
+              )}
+              <p className="text-muted-foreground">
+                {t("reference", { reference: booking.id.slice(-8).toUpperCase() })}
+              </p>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -93,7 +118,7 @@ export default function BookingConfirmationPage() {
               <div className="space-y-6">
                 <Card>
                   <CardHeader>
-                    <CardTitle>تفاصيل الحجز</CardTitle>
+                    <CardTitle>{tBook("detailsTitle")}</CardTitle>
                   </CardHeader>
                   <CardContent>
                     {booking.car && (
@@ -109,9 +134,9 @@ export default function BookingConfirmationPage() {
                             {booking.car.brand} {booking.car.model}
                           </p>
                           <div className="flex gap-2 mt-2">
-                            <Badge variant="outline">{booking.status === "confirmed" ? "مؤكد" : booking.status}</Badge>
+                            <Badge variant="outline">{tEnums(`bookingStatus.${booking.status}`)}</Badge>
                             <Badge variant="outline">
-                              {booking.paymentStatus === "paid" ? "تم الدفع" : booking.paymentStatus}
+                              {tEnums(`bookingPayment.${booking.paymentStatus}`)}
                             </Badge>
                           </div>
                         </div>
@@ -122,21 +147,24 @@ export default function BookingConfirmationPage() {
                       <div className="flex items-center gap-3">
                         <Calendar className="h-4 w-4 text-muted-foreground" />
                         <div>
-                          <p className="font-medium">فترة الإيجار</p>
+                          <p className="font-medium">{t("period")}</p>
                           <p className="text-sm text-muted-foreground">
-                            {new Date(booking.startDate).toLocaleDateString("ar-SA")} -{" "}
-                            {new Date(booking.endDate).toLocaleDateString("ar-SA")}
+                            {tCommon("dateRange", { start: day(booking.startDate), end: day(booking.endDate) })}
                           </p>
-                          <p className="text-sm text-muted-foreground">{booking.totalDays} يوم</p>
+                          <p className="text-sm text-muted-foreground">{tCommon("days", { count: booking.totalDays })}</p>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-3">
                         <MapPin className="h-4 w-4 text-muted-foreground" />
                         <div>
-                          <p className="font-medium">مواقع الاستلام والتسليم</p>
-                          <p className="text-sm text-muted-foreground">الاستلام: {booking.pickupLocation}</p>
-                          <p className="text-sm text-muted-foreground">التسليم: {booking.returnLocation}</p>
+                          <p className="font-medium">{t("locations")}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {t("pickup", { place: booking.pickupLocation ?? tCommon("notProvided") })}
+                          </p>
+                          <p className="text-sm text-muted-foreground">
+                            {t("return", { place: booking.returnLocation ?? tCommon("notProvided") })}
+                          </p>
                         </div>
                       </div>
                     </div>
@@ -145,14 +173,12 @@ export default function BookingConfirmationPage() {
 
                 <Card>
                   <CardHeader>
-                    <CardTitle>تفاصيل التكلفة</CardTitle>
+                    <CardTitle>{tBook("costTitle")}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3">
-
-                    <Separator />
                     <div className="flex justify-between text-lg font-semibold">
-                      <span>المجموع الكلي</span>
-                      <span className="text-primary">{booking.totalAmount} ريال</span>
+                      <span>{tBook("total")}</span>
+                      <span className="text-primary">{price(booking.totalAmount)}</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -160,86 +186,88 @@ export default function BookingConfirmationPage() {
 
               {/* Next Steps */}
               <div className="space-y-6">
+                {!isCancelled && (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>{t("nextTitle")}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      <div className="flex gap-3">
+                        <div className="bg-primary text-primary-foreground w-6 h-6 rounded-full flex items-center justify-center text-sm font-semibold">
+                          1
+                        </div>
+                        <div>
+                          <p className="font-medium">{t("step1Title")}</p>
+                          <p className="text-sm text-muted-foreground">{t("step1Body")}</p>
+                        </div>
+                      </div>
+
+                      <div className="flex gap-3">
+                        <div className="bg-primary text-primary-foreground w-6 h-6 rounded-full flex items-center justify-center text-sm font-semibold">
+                          2
+                        </div>
+                        <div>
+                          <p className="font-medium">{t("step2Title")}</p>
+                          <p className="text-sm text-muted-foreground">{t("step2Body")}</p>
+                        </div>
+                      </div>
+
+                      <div className="flex gap-3">
+                        <div className="bg-primary text-primary-foreground w-6 h-6 rounded-full flex items-center justify-center text-sm font-semibold">
+                          3
+                        </div>
+                        <div>
+                          <p className="font-medium">{t("step3Title")}</p>
+                          <p className="text-sm text-muted-foreground">{t("step3Body")}</p>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+
                 <Card>
                   <CardHeader>
-                    <CardTitle>الخطوات التالية</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="flex gap-3">
-                      <div className="bg-primary text-primary-foreground w-6 h-6 rounded-full flex items-center justify-center text-sm font-semibold">
-                        1
-                      </div>
-                      <div>
-                        <p className="font-medium">تحضير الوثائق</p>
-                        <p className="text-sm text-muted-foreground">
-                          تأكد من إحضار رخصة القيادة وبطاقة الهوية عند الاستلام
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex gap-3">
-                      <div className="bg-primary text-primary-foreground w-6 h-6 rounded-full flex items-center justify-center text-sm font-semibold">
-                        2
-                      </div>
-                      <div>
-                        <p className="font-medium">الوصول في الموعد</p>
-                        <p className="text-sm text-muted-foreground">احرص على الوصول في الوقت المحدد لاستلام السيارة</p>
-                      </div>
-                    </div>
-
-                    <div className="flex gap-3">
-                      <div className="bg-primary text-primary-foreground w-6 h-6 rounded-full flex items-center justify-center text-sm font-semibold">
-                        3
-                      </div>
-                      <div>
-                        <p className="font-medium">فحص السيارة</p>
-                        <p className="text-sm text-muted-foreground">قم بفحص السيارة مع الموظف قبل الاستلام</p>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader>
-                    <CardTitle>معلومات الاتصال</CardTitle>
+                    <CardTitle>{t("contactTitle")}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3">
                     <div className="flex items-center gap-3">
                       <Phone className="h-4 w-4 text-primary" />
                       <div>
-                        <p className="font-medium">خدمة العملاء</p>
-                        <p className="text-sm text-muted-foreground">+966 50 123 4567</p>
+                        <p className="font-medium">{t("support")}</p>
+                        <p className="text-sm text-muted-foreground">
+                          <bdi dir="ltr">{SITE.phone}</bdi>
+                        </p>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-3">
                       <Mail className="h-4 w-4 text-primary" />
                       <div>
-                        <p className="font-medium">البريد الإلكتروني</p>
-                        <p className="text-sm text-muted-foreground">info@carrental.sa</p>
+                        <p className="font-medium">{t("email")}</p>
+                        <p className="text-sm text-muted-foreground">{SITE.email}</p>
                       </div>
                     </div>
 
                     <p className="text-sm text-muted-foreground mt-4">
-                      نحن متاحون على مدار الساعة لمساعدتك في أي استفسار
+                      {t("supportHours")}
                     </p>
                   </CardContent>
                 </Card>
 
                 <div className="flex flex-col gap-3">
                   <Button className="w-full" asChild>
-                    <Link href="/bookings">عرض جميع حجوزاتي</Link>
+                    <Link href="/bookings">{t("viewBookings")}</Link>
                   </Button>
 
-                  <Button variant="outline" className="w-full bg-transparent">
-                    <Download className="h-4 w-4 ml-2" />
-                    تحميل تأكيد الحجز
+                  <Button variant="outline" className="w-full bg-transparent" onClick={() => window.print()}>
+                    <Printer className="h-4 w-4" />
+                    {t("print")}
                   </Button>
 
                   <Button variant="ghost" className="w-full" asChild>
                     <Link href="/">
-                      <ArrowRight className="h-4 w-4 ml-2" />
-                      العودة للرئيسية
+                      <ArrowLeft className="h-4 w-4 rtl:-scale-x-100" />
+                      {t("home")}
                     </Link>
                   </Button>
                 </div>
