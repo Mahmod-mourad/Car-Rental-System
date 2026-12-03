@@ -154,9 +154,29 @@ belongs in the schema first.
 
 ---
 
+## Language
+
+English is the default and Arabic is a setting. The choice is stored in a
+`locale` cookie, set by a server action on the Settings page. With no cookie, or
+a value the app doesn't know, you get English. The browser's `Accept-Language`
+header is ignored.
+
+The URL has no language in it. There is no `/ar/cars`. This is a booking app
+where people pick a language once, so a cookie is enough, and every route and
+link stays as it was. It also works for guests and needs no database change. The
+trade-offs: a link can't carry a language, search engines only see English, and
+the choice stays in one browser.
+
+The bigger cost is rendering. The root layout reads the cookie to set `lang` and
+`dir`, so Next.js can't prerender pages at build time. Every page is rendered
+per request. In exchange, the first paint is already in the right language and
+direction.
+
+---
+
 ## Testing
 
-41 unit tests on the API, covering the parts where being wrong costs money or
+42 unit tests on the API, covering the parts where being wrong costs money or
 leaks data: pricing from the server rather than the request, the row lock and
 overlap rejection, payment authorisation, notification scoping, and the login
 timing behaviour.
@@ -165,6 +185,9 @@ They mock the repositories. That keeps them fast and keeps CI simple, and it
 means they check the service's decisions, not TypeORM. The integration proof
 comes from CI running the migrations and the seed against a real PostGIS
 database — the layer the unit tests deliberately do not touch.
+
+The web app's tests cover only the message files: matching keys and
+placeholders, Arabic plural forms, unused keys, and stray Arabic in the code.
 
 ---
 

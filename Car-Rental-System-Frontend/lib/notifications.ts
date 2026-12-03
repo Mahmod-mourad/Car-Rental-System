@@ -7,6 +7,10 @@ export type NotificationType =
   | "payment_received"
   | "payment_failed"
 
+export function notificationGroup(type: NotificationType): "booking" | "payment" {
+  return type.startsWith("payment_") ? "payment" : "booking"
+}
+
 export interface Notification {
   id: string
   type: NotificationType

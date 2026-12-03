@@ -1,5 +1,7 @@
 "use client"
 
+import { useLocale, useTranslations } from "next-intl"
+import { directionOf } from "@/i18n/config"
 import { useToast } from "@/hooks/use-toast"
 import {
   Toast,
@@ -12,9 +14,11 @@ import {
 
 export function Toaster() {
   const { toasts } = useToast()
+  const label = useTranslations("nav")("notifications")
+  const rtl = directionOf(useLocale()) === "rtl"
 
   return (
-    <ToastProvider>
+    <ToastProvider label={label} swipeDirection={rtl ? "left" : "right"}>
       {toasts.map(function ({ id, title, description, action, ...props }) {
         return (
           <Toast key={id} {...props}>
@@ -29,7 +33,7 @@ export function Toaster() {
           </Toast>
         )
       })}
-      <ToastViewport />
+      <ToastViewport label={label} />
     </ToastProvider>
   )
 }

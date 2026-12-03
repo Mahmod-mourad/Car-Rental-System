@@ -4,6 +4,9 @@ import type React from "react"
 
 import { useState, useEffect } from "react"
 import { useParams, useRouter } from "next/navigation"
+import { useTranslations } from "next-intl"
+import { useErrorMessage } from "@/hooks/use-error-message"
+import { useFormat } from "@/hooks/use-format"
 import { useAuth } from "@/contexts/auth-context"
 import { Header } from "@/components/layout/header"
 import { Footer } from "@/components/layout/footer"
@@ -26,6 +29,12 @@ export default function BookCarPage() {
   const router = useRouter()
   const { user } = useAuth()
   const carId = params.id as string
+  const t = useTranslations("book")
+  const tCommon = useTranslations("common")
+  const tEnums = useTranslations("enums")
+  const tErrors = useTranslations("errors")
+  const errorMessage = useErrorMessage()
+  const { price, day } = useFormat()
 
   const [car, setCar] = useState<Car | null>(null)
   const [loading, setLoading] = useState(true)
@@ -54,14 +63,14 @@ export default function BookCarPage() {
         const carData = await carsService.getCarById(carId)
         setCar(carData)
       } catch (err) {
-        setError(err instanceof Error ? err.message : "فشل في جلب تفاصيل السيارة")
+        setError(errorMessage(err, "book.loadFailed"))
       } finally {
         setLoading(false)
       }
     }
 
     loadCar()
-  }, [carId])
+  }, [carId, errorMessage])
 
   useEffect(() => {
     if (formData.startDate && formData.endDate && car) {
@@ -106,11 +115,13 @@ export default function BookCarPage() {
       today.setHours(0, 0, 0, 0)
 
       if (startDate < today) {
-        throw new Error("تاريخ البداية لا يمكن أن يكون في الماضي")
+        setError(tErrors("startInPast"))
+        return
       }
 
       if (endDate <= startDate) {
-        throw new Error("تاريخ النهاية يجب أن يكون بعد تاريخ البداية")
+        setError(tErrors("endBeforeStart"))
+        return
       }
 
       // Create booking
@@ -119,7 +130,7 @@ export default function BookCarPage() {
       // Redirect to payment page
       router.push(`/bookings/${booking.id}/payment`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : "حدث خطأ أثناء إنشاء الحجز")
+      setError(errorMessage(err, "book.failed"))
     } finally {
       setSubmitting(false)
     }
@@ -162,7 +173,7 @@ export default function BookCarPage() {
           <Header />
           <main className="container mx-auto px-4 py-8">
             <Alert variant="destructive">
-              <AlertDescription>لم يتم العثور على السيارة</AlertDescription>
+              <AlertDescription>{error || tErrors("carNotFound")}</AlertDescription>
             </Alert>
           </main>
           <Footer />
@@ -180,8 +191,8 @@ export default function BookCarPage() {
 
         <main className="container mx-auto px-4 py-8">
           <div className="mb-8">
-            <h1 className="text-3xl font-bold mb-2">حجز السيارة</h1>
-            <p className="text-muted-foreground">أكمل بياناتك لحجز السيارة</p>
+            <h1 className="text-3xl font-bold mb-2">{t("title")}</h1>
+            <p className="text-muted-foreground">{t("subtitle")}</p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -189,7 +200,7 @@ export default function BookCarPage() {
             <div className="space-y-6">
               <Card>
                 <CardHeader>
-                  <CardTitle>تفاصيل الحجز</CardTitle>
+                  <CardTitle>{t("detailsTitle")}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <form onSubmit={handleSubmit} className="space-y-4">
@@ -202,16 +213,16 @@ export default function BookCarPage() {
                     {/* Date Selection */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="space-y-2">
-                        <Label htmlFor="startDate">تاريخ البداية</Label>
+                        <Label htmlFor="startDate">{t("startDate")}</Label>
                         <div className="relative">
-                          <Calendar className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
+                          <Calendar className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
                           <Input
                             id="startDate"
                             name="startDate"
                             type="date"
                             value={formData.startDate}
                             onChange={handleInputChange}
-                            className="pr-10"
+                            className="ps-10"
                             min={new Date().toISOString().split("T")[0]}
                             required
                           />
@@ -219,16 +230,16 @@ export default function BookCarPage() {
                       </div>
 
                       <div className="space-y-2">
-                        <Label htmlFor="endDate">تاريخ النهاية</Label>
+                        <Label htmlFor="endDate">{t("endDate")}</Label>
                         <div className="relative">
-                          <Calendar className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
+                          <Calendar className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
                           <Input
                             id="endDate"
                             name="endDate"
                             type="date"
                             value={formData.endDate}
                             onChange={handleInputChange}
-                            className="pr-10"
+                            className="ps-10"
                             min={formData.startDate || new Date().toISOString().split("T")[0]}
                             required
                           />
@@ -239,32 +250,32 @@ export default function BookCarPage() {
                     {/* Location Selection */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="space-y-2">
-                        <Label htmlFor="pickupLocation">مكان الاستلام</Label>
+                        <Label htmlFor="pickupLocation">{t("pickup")}</Label>
                         <div className="relative">
-                          <MapPin className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
+                          <MapPin className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
                           <Input
                             id="pickupLocation"
                             name="pickupLocation"
-                            placeholder="أدخل مكان الاستلام"
+                            placeholder={t("pickupPlaceholder")}
                             value={formData.pickupLocation}
                             onChange={handleInputChange}
-                            className="pr-10"
+                            className="ps-10"
                             required
                           />
                         </div>
                       </div>
 
                       <div className="space-y-2">
-                        <Label htmlFor="returnLocation">مكان التسليم</Label>
+                        <Label htmlFor="returnLocation">{t("return")}</Label>
                         <div className="relative">
-                          <MapPin className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
+                          <MapPin className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
                           <Input
                             id="returnLocation"
                             name="returnLocation"
-                            placeholder="أدخل مكان التسليم"
+                            placeholder={t("returnPlaceholder")}
                             value={formData.returnLocation}
                             onChange={handleInputChange}
-                            className="pr-10"
+                            className="ps-10"
                             required
                           />
                         </div>
@@ -273,16 +284,16 @@ export default function BookCarPage() {
 
                     {/* Driver License */}
                     <div className="space-y-2">
-                      <Label htmlFor="driverLicense">رقم رخصة القيادة</Label>
+                      <Label htmlFor="driverLicense">{t("licence")}</Label>
                       <div className="relative">
-                        <FileText className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
+                        <FileText className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
                         <Input
                           id="driverLicense"
                           name="driverLicense"
-                          placeholder="أدخل رقم رخصة القيادة"
+                          placeholder={t("licencePlaceholder")}
                           value={formData.driverLicense}
                           onChange={handleInputChange}
-                          className="pr-10"
+                          className="ps-10"
                           required
                         />
                       </div>
@@ -290,11 +301,11 @@ export default function BookCarPage() {
 
                     {/* Additional Notes */}
                     <div className="space-y-2">
-                      <Label htmlFor="notes">ملاحظات إضافية (اختياري)</Label>
+                      <Label htmlFor="notes">{t("notes")}</Label>
                       <Textarea
                         id="notes"
                         name="notes"
-                        placeholder="أي ملاحظات أو طلبات خاصة"
+                        placeholder={t("notesPlaceholder")}
                         value={formData.notes}
                         onChange={handleInputChange}
                         rows={3}
@@ -302,7 +313,7 @@ export default function BookCarPage() {
                     </div>
 
                     <Button type="submit" className="w-full" size="lg" disabled={submitting || !estimatedTotal}>
-                      {submitting ? "جاري إنشاء الحجز..." : "متابعة للدفع"}
+                      {submitting ? t("submitting") : t("submit")}
                     </Button>
                   </form>
                 </CardContent>
@@ -314,7 +325,7 @@ export default function BookCarPage() {
               {/* Car Details */}
               <Card>
                 <CardHeader>
-                  <CardTitle>تفاصيل السيارة</CardTitle>
+                  <CardTitle>{t("carTitle")}</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="flex gap-4">
@@ -325,10 +336,10 @@ export default function BookCarPage() {
                     />
                     <div className="flex-1">
                       <h3 className="font-semibold">{car.name}</h3>
-                      <p className="text-sm text-muted-foreground">{car.category}</p>
+                      <p className="text-sm text-muted-foreground">{tEnums(`category.${car.category}`)}</p>
                       <div className="flex items-center gap-2 mt-1">
-                        <Badge variant="outline">{car.transmission === "automatic" ? "أوتوماتيك" : "يدوي"}</Badge>
-                        <Badge variant="outline">{car.seats} مقاعد</Badge>
+                        <Badge variant="outline">{tEnums(`transmission.${car.transmission}`)}</Badge>
+                        <Badge variant="outline">{tCommon("seats", { count: car.seats })}</Badge>
                       </div>
                     </div>
                   </div>
@@ -341,27 +352,27 @@ export default function BookCarPage() {
                   <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                       <CreditCard className="h-5 w-5" />
-                      ملخص التكلفة
+                      {t("costTitle")}
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3">
                     <div className="flex justify-between">
-                      <span>السعر لليوم الواحد</span>
-                      <span>{car.pricePerDay} ريال</span>
+                      <span>{t("dailyRate")}</span>
+                      <span>{price(car.pricePerDay)}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span>عدد الأيام</span>
-                      <span>{totalDays} يوم</span>
+                      <span>{t("numberOfDays")}</span>
+                      <span>{tCommon("days", { count: totalDays })}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span>المجموع الفرعي</span>
-                      <span>{estimatedTotal} ريال</span>
+                      <span>{t("subtotal")}</span>
+                      <span>{price(estimatedTotal)}</span>
                     </div>
 
                     <Separator />
                     <div className="flex justify-between text-lg font-semibold">
-                      <span>المجموع الكلي</span>
-                      <span className="text-primary">{estimatedTotal} ريال</span>
+                      <span>{t("total")}</span>
+                      <span className="text-primary">{price(estimatedTotal)}</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -371,20 +382,20 @@ export default function BookCarPage() {
               {formData.startDate && formData.endDate && (
                 <Card>
                   <CardHeader>
-                    <CardTitle>معلومات الحجز</CardTitle>
+                    <CardTitle>{t("summaryTitle")}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-2">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">تاريخ البداية</span>
-                      <span>{new Date(formData.startDate).toLocaleDateString("ar-SA")}</span>
+                      <span className="text-muted-foreground">{t("startDate")}</span>
+                      <span>{day(formData.startDate)}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">تاريخ النهاية</span>
-                      <span>{new Date(formData.endDate).toLocaleDateString("ar-SA")}</span>
+                      <span className="text-muted-foreground">{t("endDate")}</span>
+                      <span>{day(formData.endDate)}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">مدة الإيجار</span>
-                      <span>{totalDays} يوم</span>
+                      <span className="text-muted-foreground">{t("length")}</span>
+                      <span>{tCommon("days", { count: totalDays })}</span>
                     </div>
                   </CardContent>
                 </Card>

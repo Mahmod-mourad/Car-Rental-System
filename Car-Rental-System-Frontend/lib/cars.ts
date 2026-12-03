@@ -5,9 +5,13 @@ import { apiRequest } from "./api-client"
  * and calls them "cars". The mapping lives in this file and nowhere else.
  */
 
-export type CarCategory = "sedan" | "suv" | "truck" | "van" | "luxury"
-export type Transmission = "manual" | "automatic"
-export type FuelType = "gasoline" | "diesel" | "electric" | "hybrid"
+export const CAR_CATEGORIES = ["sedan", "suv", "luxury", "van", "truck"] as const
+export const TRANSMISSIONS = ["automatic", "manual"] as const
+export const FUEL_TYPES = ["gasoline", "diesel", "electric", "hybrid"] as const
+
+export type CarCategory = (typeof CAR_CATEGORIES)[number]
+export type Transmission = (typeof TRANSMISSIONS)[number]
+export type FuelType = (typeof FUEL_TYPES)[number]
 
 export interface Car {
   id: string
@@ -78,7 +82,6 @@ export interface PriceRange {
 
 export interface Category {
   id: CarCategory
-  name: string
   carsCount: number
 }
 
@@ -201,14 +204,6 @@ function toApiVehiclePayload(input: Partial<CreateCarInput>) {
   return payload
 }
 
-const CATEGORY_LABELS: Record<CarCategory, string> = {
-  sedan: "سيدان",
-  suv: "دفع رباعي",
-  truck: "شاحنة",
-  van: "فان",
-  luxury: "فاخرة",
-}
-
 class CarsService {
   async getCars(filters: CarFilters = {}): Promise<CarsResponse> {
     const page = filters.page ?? 1
@@ -306,15 +301,13 @@ class CarsService {
    * vehicle type enum. Counts come from one filtered query per type.
    */
   async getCategories(): Promise<Category[]> {
-    const types = Object.keys(CATEGORY_LABELS) as CarCategory[]
-
     const counts = await Promise.all(
-      types.map(async (type) => {
+      CAR_CATEGORIES.map(async (type) => {
         const response = await apiRequest<ApiListResponse<ApiVehicle>>("/vehicles", {
           auth: false,
           query: { type, limit: 1 },
         })
-        return { id: type, name: CATEGORY_LABELS[type], carsCount: response.count ?? 0 }
+        return { id: type, carsCount: response.count ?? 0 }
       }),
     )
 
@@ -348,29 +341,3 @@ class CarsService {
 }
 
 export const carsService = new CarsService()
-export { CATEGORY_LABELS }
-
-/**
- * Option lists for the admin forms. The value is what the API stores; the label is
- * what the form shows. Previously the forms sent their Arabic labels straight to
- * the API, which only accepts these enum values.
- */
-export const CATEGORY_OPTIONS: { value: CarCategory; label: string }[] = [
-  { value: "sedan", label: "سيدان" },
-  { value: "suv", label: "دفع رباعي" },
-  { value: "luxury", label: "فاخرة" },
-  { value: "van", label: "فان" },
-  { value: "truck", label: "شاحنة" },
-]
-
-export const TRANSMISSION_OPTIONS: { value: Transmission; label: string }[] = [
-  { value: "automatic", label: "أوتوماتيك" },
-  { value: "manual", label: "يدوي" },
-]
-
-export const FUEL_OPTIONS: { value: FuelType; label: string }[] = [
-  { value: "gasoline", label: "بنزين" },
-  { value: "diesel", label: "ديزل" },
-  { value: "electric", label: "كهربائي" },
-  { value: "hybrid", label: "هجين" },
-]

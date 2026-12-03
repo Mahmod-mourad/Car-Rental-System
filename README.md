@@ -1,8 +1,9 @@
 # Car Rental System
 
 A car rental platform: a NestJS API over PostgreSQL/PostGIS, and a Next.js web
-app in Arabic. Customers browse a fleet, search by location, book dates, and
-pay; staff manage vehicles, bookings and payments from an admin dashboard.
+app in English, with Arabic in Settings. Customers browse a fleet, search by
+location, book dates, and pay; staff manage vehicles, bookings and payments from
+an admin dashboard.
 
 [![Next.js](https://img.shields.io/badge/Next.js-15-black?logo=next.js&logoColor=white)](https://nextjs.org)
 [![NestJS](https://img.shields.io/badge/NestJS-11-E0234E?logo=nestjs&logoColor=white)](https://nestjs.com)
@@ -12,7 +13,7 @@ pay; staff manage vehicles, bookings and payments from an admin dashboard.
 [![JWT](https://img.shields.io/badge/auth-JWT-000000?logo=jsonwebtokens)](https://jwt.io)
 
 - **API** — NestJS 11, TypeORM, PostgreSQL 16 with PostGIS, JWT auth, Swagger
-- **Web** — Next.js 15, React 19, TypeScript, Tailwind, Radix UI, RTL Arabic
+- **Web** — Next.js 15, React 19, TypeScript, Tailwind, Radix UI, next-intl (English and RTL Arabic)
 
 ---
 
@@ -22,7 +23,13 @@ pay; staff manage vehicles, bookings and payments from an admin dashboard.
 
 ![Home](docs/screenshots/home.png)
 
-*The Arabic RTL storefront — hero, search and featured fleet.*
+*The home page in English, which is what every visitor sees first.*
+
+### Home in Arabic
+
+![Home in Arabic](docs/screenshots/home-ar.png)
+
+*The same page after choosing Arabic. The layout runs right to left.*
 
 ### Cars
 
@@ -34,7 +41,13 @@ pay; staff manage vehicles, bookings and payments from an admin dashboard.
 
 ![Car detail](docs/screenshots/car-detail.png)
 
-*A vehicle's specs, daily rate, reviews and similar cars.*
+*A vehicle's specs, daily rate, description and features.*
+
+### Settings
+
+![Settings](docs/screenshots/settings.png)
+
+*Where you change the language. No account needed.*
 
 ### Swagger
 
@@ -121,6 +134,42 @@ bookings, payments and revenue. Revenue counts completed payments only.
 
 ---
 
+## Languages
+
+The web app opens in English, no matter what language the browser asks for.
+To switch, open Settings (the gear in the header, or the menu on a phone) and
+pick Arabic. The whole site changes right away, and the choice is saved in a cookie for a year.
+
+All UI text lives in `Car-Rental-System-Frontend/messages/`, in `en.json` and
+`ar.json`. Car descriptions, features and place names come from the database and
+are shown as stored.
+
+**To add a string:**
+
+1. Add the key to `en.json` and `ar.json`.
+2. Use it with `useTranslations`: `t("section.key")`.
+3. Run `npm test` in the frontend folder. It fails if the two files don't match,
+   an Arabic plural is missing a form, a key is unused, or Arabic text ends up
+   in the code.
+
+Put whole sentences in one key and fill the blanks with ICU placeholders, like
+`{count, plural, one {# door} other {# doors}}`. Don't build sentences by
+joining pieces.
+
+**To add a language:**
+
+1. Add its code to `locales` in `i18n/config.ts`. If it reads right to left,
+   update `directionOf` too.
+2. Add `messages/<code>.json` with every key from `en.json`.
+3. Add a date and number tag in `hooks/use-format.ts`.
+4. Add a row to `app/settings/language-setting.tsx` and its name to every
+   message file.
+5. If IBM Plex Sans doesn't cover the script, load a font in `app/layout.tsx`
+   and point to it in `app/globals.css`.
+6. Extend `tests/messages.test.mjs`, which only compares English and Arabic.
+
+---
+
 ## Layout
 
 ```
@@ -144,6 +193,9 @@ Car-Rental-System-Frontend/
   app/               routes (App Router)
   components/        UI
   contexts/          auth context
+  i18n/              supported languages and how one is picked
+  messages/          UI text, one file per language
+  tests/             checks on the message files
   lib/
     api-client.ts    base URL, bearer token, error shape — one place
     cars.ts          } each maps the API's snake_case
@@ -163,13 +215,13 @@ make lint      # both apps
 make build     # production build of both
 ```
 
-The API has 41 unit tests over pricing, availability, authorisation and the
+The API has 42 unit tests over pricing, availability, authorisation and the
 notification transaction. CI runs those, then applies the migrations to a real
 PostGIS database, reverts them, and applies them again — a migration that
 cannot be rolled back is one you cannot deploy safely.
 
-The web app is type-checked and linted in CI. `next.config.mjs` does **not**
-ignore build errors.
+The web app has 6 tests on the message files. CI type-checks, lints, tests and
+builds it. `next.config.mjs` does **not** ignore build errors.
 
 ### Migrations
 

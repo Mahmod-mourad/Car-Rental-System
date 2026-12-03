@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect } from "react"
+import { useTranslations } from "next-intl"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -8,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Slider } from "@/components/ui/slider"
 import { Search, Filter, X } from "lucide-react"
-import { carsService, type CarFilters, type Category } from "@/lib/cars"
+import { useFormat } from "@/hooks/use-format"
+import { carsService, FUEL_TYPES, TRANSMISSIONS, type CarFilters, type Category } from "@/lib/cars"
 
 interface CarFiltersProps {
   filters: CarFilters
@@ -22,6 +24,10 @@ export function CarFiltersComponent({ filters, onFiltersChange, onSearch, loadin
   const [brands, setBrands] = useState<string[]>([])
   const [priceRange, setPriceRange] = useState({ min: 0, max: 1000 })
   const [showFilters, setShowFilters] = useState(false)
+  const t = useTranslations("cars")
+  const tCommon = useTranslations("common")
+  const tEnums = useTranslations("enums")
+  const { price } = useFormat()
 
   useEffect(() => {
     const loadFilterData = async () => {
@@ -60,25 +66,26 @@ export function CarFiltersComponent({ filters, onFiltersChange, onSearch, loadin
   return (
     <div className="space-y-4">
       {/* Search Bar */}
-      <Card>
+      <Card className="py-0">
         <CardContent className="p-4">
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
+          <div className="flex flex-wrap gap-2">
+            <div className="relative flex-1 min-w-52">
+              <Search className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
               <Input
-                placeholder="ابحث عن السيارة المناسبة..."
+                placeholder={t("searchPlaceholder")}
+                aria-label={t("searchPlaceholder")}
                 value={filters.search || ""}
                 onChange={(e) => handleFilterChange("search", e.target.value)}
-                className="pr-10"
+                className="ps-10"
                 onKeyDown={(e) => e.key === "Enter" && onSearch()}
               />
             </div>
             <Button onClick={onSearch} disabled={loading}>
-              {loading ? "جاري البحث..." : "بحث"}
+              {loading ? t("searching") : t("searchButton")}
             </Button>
             <Button variant="outline" onClick={() => setShowFilters(!showFilters)}>
-              <Filter className="h-4 w-4 ml-2" />
-              فلترة
+              <Filter className="h-4 w-4" />
+              {t("filters")}
             </Button>
           </div>
         </CardContent>
@@ -89,15 +96,20 @@ export function CarFiltersComponent({ filters, onFiltersChange, onSearch, loadin
         <Card>
           <CardHeader className="pb-4">
             <div className="flex items-center justify-between">
-              <CardTitle className="text-lg">فلترة النتائج</CardTitle>
+              <CardTitle className="text-lg">{t("filterTitle")}</CardTitle>
               <div className="flex gap-2">
                 {hasActiveFilters && (
                   <Button variant="ghost" size="sm" onClick={clearFilters}>
-                    <X className="h-4 w-4 ml-1" />
-                    مسح الفلاتر
+                    <X className="h-4 w-4" />
+                    {t("clear")}
                   </Button>
                 )}
-                <Button variant="ghost" size="sm" onClick={() => setShowFilters(false)}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowFilters(false)}
+                  aria-label={t("closeFilters")}
+                >
                   <X className="h-4 w-4" />
                 </Button>
               </div>
@@ -107,19 +119,19 @@ export function CarFiltersComponent({ filters, onFiltersChange, onSearch, loadin
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* Category Filter */}
               <div className="space-y-2">
-                <Label>الفئة</Label>
+                <Label>{t("category")}</Label>
                 <Select
                   value={filters.category || "all"}
                   onValueChange={(value) => handleFilterChange("category", value === "all" ? undefined : (value as CarFilters["category"]))}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="اختر الفئة" />
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">جميع الفئات</SelectItem>
+                    <SelectItem value="all">{t("allCategories")}</SelectItem>
                     {categories.map((category) => (
                       <SelectItem key={category.id} value={category.id}>
-                        {category.name}
+                        {tEnums(`category.${category.id}`)}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -128,13 +140,16 @@ export function CarFiltersComponent({ filters, onFiltersChange, onSearch, loadin
 
               {/* Brand Filter */}
               <div className="space-y-2">
-                <Label>الماركة</Label>
-                <Select value={filters.make || "all"} onValueChange={(value) => handleFilterChange("make", value)}>
+                <Label>{t("make")}</Label>
+                <Select
+                  value={filters.make || "all"}
+                  onValueChange={(value) => handleFilterChange("make", value === "all" ? undefined : value)}
+                >
                   <SelectTrigger>
-                    <SelectValue placeholder="اختر الماركة" />
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">جميع الماركات</SelectItem>
+                    <SelectItem value="all">{t("allMakes")}</SelectItem>
                     {brands.map((brand) => (
                       <SelectItem key={brand} value={brand}>
                         {brand}
@@ -146,38 +161,42 @@ export function CarFiltersComponent({ filters, onFiltersChange, onSearch, loadin
 
               {/* Transmission Filter */}
               <div className="space-y-2">
-                <Label>ناقل الحركة</Label>
+                <Label>{t("transmission")}</Label>
                 <Select
                   value={filters.transmission || "all"}
                   onValueChange={(value) => handleFilterChange("transmission", value === "all" ? undefined : (value as CarFilters["transmission"]))}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="نوع ناقل الحركة" />
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">الكل</SelectItem>
-                    <SelectItem value="automatic">أوتوماتيك</SelectItem>
-                    <SelectItem value="manual">يدوي</SelectItem>
+                    <SelectItem value="all">{tCommon("all")}</SelectItem>
+                    {TRANSMISSIONS.map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {tEnums(`transmission.${value}`)}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
 
               {/* Fuel Type Filter */}
               <div className="space-y-2">
-                <Label>نوع الوقود</Label>
+                <Label>{t("fuel")}</Label>
                 <Select
                   value={filters.fuelType || "all"}
                   onValueChange={(value) => handleFilterChange("fuelType", value === "all" ? undefined : (value as CarFilters["fuelType"]))}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="نوع الوقود" />
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">الكل</SelectItem>
-                    <SelectItem value="petrol">بنزين</SelectItem>
-                    <SelectItem value="diesel">ديزل</SelectItem>
-                    <SelectItem value="electric">كهربائي</SelectItem>
-                    <SelectItem value="hybrid">هجين</SelectItem>
+                    <SelectItem value="all">{tCommon("all")}</SelectItem>
+                    {FUEL_TYPES.map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {tEnums(`fuel.${value}`)}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
@@ -185,43 +204,43 @@ export function CarFiltersComponent({ filters, onFiltersChange, onSearch, loadin
 
             {/* Price Range */}
             <div className="space-y-4">
-              <Label>نطاق السعر (ريال/يوم)</Label>
+              <Label>{t("priceRange")}</Label>
               <div className="px-2">
                 <Slider
                   value={[filters.minPrice || priceRange.min, filters.maxPrice || priceRange.max]}
-                  onValueChange={([min, max]) => {
-                    handleFilterChange("minPrice", min)
-                    handleFilterChange("maxPrice", max)
-                  }}
+                  // One call: a second one would spread the old filters and drop the first.
+                  onValueChange={([minPrice, maxPrice]) => onFiltersChange({ ...filters, minPrice, maxPrice })}
                   max={priceRange.max}
                   min={priceRange.min}
                   step={10}
                   className="w-full"
                 />
                 <div className="flex justify-between text-sm text-muted-foreground mt-2">
-                  <span>{filters.minPrice || priceRange.min} ريال</span>
-                  <span>{filters.maxPrice || priceRange.max} ريال</span>
+                  <span>{price(filters.minPrice || priceRange.min)}</span>
+                  <span>{price(filters.maxPrice || priceRange.max)}</span>
                 </div>
               </div>
             </div>
 
             {/* Seats Filter */}
             <div className="space-y-2">
-              <Label>عدد المقاعد</Label>
+              <Label>{t("minSeats")}</Label>
               <Select
                 value={filters.minSeats?.toString() || "all"}
-                onValueChange={(value) => handleFilterChange("minSeats", value ? Number.parseInt(value) : undefined)}
+                onValueChange={(value) =>
+                  handleFilterChange("minSeats", value === "all" ? undefined : Number.parseInt(value, 10))
+                }
               >
                 <SelectTrigger className="w-full">
-                  <SelectValue placeholder="عدد المقاعد" />
+                  <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">الكل</SelectItem>
-                  <SelectItem value="2">2 مقاعد</SelectItem>
-                  <SelectItem value="4">4 مقاعد</SelectItem>
-                  <SelectItem value="5">5 مقاعد</SelectItem>
-                  <SelectItem value="7">7 مقاعد</SelectItem>
-                  <SelectItem value="8">8+ مقاعد</SelectItem>
+                  <SelectItem value="all">{tCommon("all")}</SelectItem>
+                  {[2, 4, 5, 7, 8].map((count) => (
+                    <SelectItem key={count} value={String(count)}>
+                      {t("seatsAtLeast", { count })}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -229,36 +248,36 @@ export function CarFiltersComponent({ filters, onFiltersChange, onSearch, loadin
             {/* Sort Options */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>ترتيب حسب</Label>
+                <Label>{t("sortBy")}</Label>
                 <Select
                   value={filters.sortBy || "default"}
-                  onValueChange={(value) => handleFilterChange("sortBy", value === "all" ? undefined : (value as CarFilters["sortBy"]))}
+                  onValueChange={(value) => handleFilterChange("sortBy", value === "default" ? undefined : (value as CarFilters["sortBy"]))}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="ترتيب النتائج" />
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="default">الافتراضي</SelectItem>
-                    <SelectItem value="price">السعر</SelectItem>
-                    <SelectItem value="rating">التقييم</SelectItem>
-                    <SelectItem value="year">سنة الصنع</SelectItem>
-                    <SelectItem value="name">الاسم</SelectItem>
+                    <SelectItem value="default">{t("sortDefault")}</SelectItem>
+                    <SelectItem value="price">{t("sortPrice")}</SelectItem>
+                    <SelectItem value="rating">{t("sortRating")}</SelectItem>
+                    <SelectItem value="year">{t("sortYear")}</SelectItem>
+                    <SelectItem value="name">{t("sortName")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
 
               <div className="space-y-2">
-                <Label>اتجاه الترتيب</Label>
+                <Label>{t("sortOrder")}</Label>
                 <Select
                   value={filters.sortOrder || "asc"}
                   onValueChange={(value) => handleFilterChange("sortOrder", value === "all" ? undefined : (value as CarFilters["sortOrder"]))}
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="اتجاه الترتيب" />
+                    <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="asc">تصاعدي</SelectItem>
-                    <SelectItem value="desc">تنازلي</SelectItem>
+                    <SelectItem value="asc">{t("ascending")}</SelectItem>
+                    <SelectItem value="desc">{t("descending")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

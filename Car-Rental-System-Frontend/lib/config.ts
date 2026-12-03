@@ -13,12 +13,6 @@ export const config = {
     // calling the API. Used for the hosted demo, which has no backend behind it.
     isBackendAvailable: () => process.env.NEXT_PUBLIC_DEMO_MODE !== "true",
   },
-
-  app: {
-    name: "تأجير السيارات",
-    description: "Car Rental System",
-    version: "1.0.0",
-  },
 }
 
 export default config

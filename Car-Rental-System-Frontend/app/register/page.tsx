@@ -5,6 +5,8 @@ import type React from "react"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
+import { useTranslations } from "next-intl"
+import { useErrorMessage } from "@/hooks/use-error-message"
 import { useAuth } from "@/contexts/auth-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -28,6 +30,9 @@ export default function RegisterPage() {
 
   const { register } = useAuth()
   const router = useRouter()
+  const t = useTranslations("register")
+  const tCommon = useTranslations("common")
+  const errorMessage = useErrorMessage()
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData((prev) => ({
@@ -43,14 +48,14 @@ export default function RegisterPage() {
 
     // Validate passwords match
     if (formData.password !== formData.confirmPassword) {
-      setError("كلمات المرور غير متطابقة")
+      setError(t("mismatch"))
       setLoading(false)
       return
     }
 
     // Validate password strength
     if (formData.password.length < 8) {
-      setError("كلمة المرور يجب أن تكون 8 أحرف على الأقل")
+      setError(t("tooShort"))
       setLoading(false)
       return
     }
@@ -59,14 +64,14 @@ export default function RegisterPage() {
       await register(formData.name, formData.email, formData.password, formData.phone)
       router.push("/") // Redirect to home page after successful registration
     } catch (err) {
-      setError(err instanceof Error ? err.message : "حدث خطأ أثناء إنشاء الحساب")
+      setError(errorMessage(err, "register.failed"))
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-primary/5 to-secondary/5 flex items-center justify-center p-4">
+    <main className="min-h-screen bg-muted flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         {/* Logo */}
         <div className="text-center mb-8">
@@ -75,16 +80,16 @@ export default function RegisterPage() {
               <Car className="h-8 w-8" />
             </div>
             <div className="flex flex-col">
-              <span className="font-bold text-xl text-primary">تأجير السيارات</span>
-              <span className="text-sm text-muted-foreground">Car Rental</span>
+              <span className="font-bold text-xl text-primary">{tCommon("brand")}</span>
+              <span className="text-sm text-muted-foreground">{tCommon("tagline")}</span>
             </div>
           </Link>
         </div>
 
         <Card className="shadow-lg">
           <CardHeader className="text-center">
-            <CardTitle className="text-2xl">إنشاء حساب جديد</CardTitle>
-            <CardDescription>أدخل بياناتك لإنشاء حساب جديد</CardDescription>
+            <CardTitle as="h1" className="text-2xl leading-tight">{t("title")}</CardTitle>
+            <CardDescription>{t("subtitle")}</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -95,75 +100,80 @@ export default function RegisterPage() {
               )}
 
               <div className="space-y-2">
-                <Label htmlFor="name">الاسم الكامل</Label>
+                <Label htmlFor="name">{t("name")}</Label>
                 <div className="relative">
-                  <User className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
+                  <User className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="name"
                     name="name"
                     type="text"
-                    placeholder="أدخل اسمك الكامل"
+                    placeholder={t("namePlaceholder")}
                     value={formData.name}
                     onChange={handleChange}
-                    className="pr-10"
+                    className="ps-10"
                     required
                   />
                 </div>
               </div>
 
+              {/* Both sides are padded: an ltr input can't tell which side the page put the icon on. */}
               <div className="space-y-2">
-                <Label htmlFor="email">البريد الإلكتروني</Label>
+                <Label htmlFor="email">{t("email")}</Label>
                 <div className="relative">
-                  <Mail className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
+                  <Mail className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="email"
                     name="email"
                     type="email"
-                    placeholder="أدخل بريدك الإلكتروني"
+                    dir="ltr"
+                    placeholder={t("emailPlaceholder")}
                     value={formData.email}
                     onChange={handleChange}
-                    className="pr-10"
+                    className="px-10 text-start"
                     required
                   />
                 </div>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="phone">رقم الهاتف (اختياري)</Label>
+                <Label htmlFor="phone">{t("phone")}</Label>
                 <div className="relative">
-                  <Phone className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
+                  <Phone className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="phone"
                     name="phone"
                     type="tel"
-                    placeholder="أدخل رقم هاتفك"
+                    dir="ltr"
+                    placeholder={t("phonePlaceholder")}
                     value={formData.phone}
                     onChange={handleChange}
-                    className="pr-10"
+                    className="px-10 text-start"
                   />
                 </div>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="password">كلمة المرور</Label>
+                <Label htmlFor="password">{t("password")}</Label>
                 <div className="relative">
-                  <Lock className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
+                  <Lock className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="password"
                     name="password"
                     type={showPassword ? "text" : "password"}
-                    placeholder="أدخل كلمة المرور"
+                    dir="ltr"
+                    placeholder={t("passwordPlaceholder")}
                     value={formData.password}
                     onChange={handleChange}
-                    className="pr-10 pl-10"
+                    className="px-10 text-start"
                     required
                   />
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="absolute left-1 top-1 h-8 w-8 p-0"
+                    className="absolute end-1 top-1 h-8 w-8 p-0"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={tCommon(showPassword ? "hidePassword" : "showPassword")}
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </Button>
@@ -171,25 +181,27 @@ export default function RegisterPage() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="confirmPassword">تأكيد كلمة المرور</Label>
+                <Label htmlFor="confirmPassword">{t("confirmPassword")}</Label>
                 <div className="relative">
-                  <Lock className="absolute right-3 top-3 h-4 w-4 text-muted-foreground" />
+                  <Lock className="absolute start-3 top-3 h-4 w-4 text-muted-foreground" />
                   <Input
                     id="confirmPassword"
                     name="confirmPassword"
                     type={showConfirmPassword ? "text" : "password"}
-                    placeholder="أعد إدخال كلمة المرور"
+                    dir="ltr"
+                    placeholder={t("confirmPlaceholder")}
                     value={formData.confirmPassword}
                     onChange={handleChange}
-                    className="pr-10 pl-10"
+                    className="px-10 text-start"
                     required
                   />
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="absolute left-1 top-1 h-8 w-8 p-0"
+                    className="absolute end-1 top-1 h-8 w-8 p-0"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    aria-label={tCommon(showConfirmPassword ? "hidePassword" : "showPassword")}
                   >
                     {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </Button>
@@ -197,21 +209,21 @@ export default function RegisterPage() {
               </div>
 
               <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? "جاري إنشاء الحساب..." : "إنشاء حساب"}
+                {loading ? t("submitting") : t("submit")}
               </Button>
             </form>
 
             <div className="mt-6 text-center">
               <p className="text-sm text-muted-foreground">
-                لديك حساب بالفعل؟{" "}
+                {t("haveAccount")}{" "}
                 <Link href="/login" className="text-primary hover:text-primary/80 font-medium transition-colors">
-                  تسجيل الدخول
+                  {tCommon("logIn")}
                 </Link>
               </p>
             </div>
           </CardContent>
         </Card>
       </div>
-    </div>
+    </main>
   )
 }
