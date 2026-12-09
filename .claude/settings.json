@@ -1,0 +1,94 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./gradlew:*)",
+      "Bash(adb devices)",
+      "Bash(adb install:*)",
+      "Bash(adb logcat:*)",
+      "Bash(adb shell am start:*)",
+      "Bash(adb shell screencap:*)",
+      "Bash(cat:*)",
+      "Bash(emulator -list-avds)",
+      "Bash(git add:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git status)",
+      "Bash(gradlew:*)",
+      "Bash(ktlint:*)",
+      "Bash(ls:*)",
+      "Bash(rg:*)",
+      "Edit(**/src/**)",
+      "Glob(**)",
+      "Grep(**)",
+      "Read(**)",
+      "Write(**/src/**)"
+    ],
+    "ask": [
+      "Bash(adb shell pm clear:*)",
+      "Bash(adb uninstall:*)",
+      "Bash(git push:*)",
+      "Edit(**/AndroidManifest.xml)",
+      "Edit(**/build.gradle.kts)",
+      "Edit(**/gradle-wrapper.properties)",
+      "Edit(**/libs.versions.toml)",
+      "Edit(**/proguard-rules.pro)",
+      "Edit(**/settings.gradle.kts)",
+      "Write(.github/**)"
+    ],
+    "deny": [
+      "Bash(./gradlew :app:publish:*)",
+      "Bash(./gradlew publish:*)",
+      "Bash(./gradlew publishBundle:*)",
+      "Bash(curl:*)",
+      "Bash(fastlane:*)",
+      "Bash(git push --force:*)",
+      "Bash(git reset --hard:*)",
+      "Edit(**/keystore.properties)",
+      "Edit(.env*)",
+      "Read(**/*.jks)",
+      "Read(**/*.keystore)",
+      "Read(**/*.pem)",
+      "Read(**/google-services.json)",
+      "Read(**/keystore.properties)",
+      "Read(**/local.properties)",
+      "Read(**/secrets/**)",
+      "Read(.env)",
+      "Read(.env.*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-bash.sh"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/format-file.sh"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/quality-gate.sh 'ANDROID_ROOT=Car-Rental-System-Android .claude/hooks/gradle-gate.sh' '.claude/hooks/check-size.sh --ext kt'",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}

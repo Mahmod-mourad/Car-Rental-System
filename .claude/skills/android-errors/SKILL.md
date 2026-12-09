@@ -1,0 +1,70 @@
+---
+name: android-errors
+description: The Android app's error model, with a closed AppError type, Result returns, where each exception is caught, and how each kind reaches the user. Use when writing a repository, a use case, a ViewModel's error state, or anything that catches an exception in Kotlin.
+---
+
+# Android errors
+
+The rule is `~/.claude/standards/error-handling.md`: expected failures are
+values, bugs are exceptions, one closed set of kinds, one exhaustive mapper at
+the edge. This is how it looks in the app.
+
+## One closed type, in `core/common`
+
+```kotlin
+sealed interface AppError {
+    data class Validation(val fields: Map<String, String>) : AppError
+    data object Unauthorized : AppError      // 401: session is gone
+    data object Forbidden : AppError         // 403
+    data object NotFound : AppError          // 404
+    data class Conflict(val reason: String?) : AppError  // 409
+    data object RateLimited : AppError       // 429
+    data object ExternalFailure : AppError   // 502, 503, 504
+    data object Offline : AppError           // no route to the server
+    data object Timeout : AppError           // server reachable, too slow
+    data class Unexpected(val cause: Throwable?) : AppError  // 500, bad JSON, the rest
+}
+```
+
+The first eight match the server's table. `Offline` and `Timeout` exist only on
+a client, and the user needs different words for each: "you're offline" is not
+"the server is slow."
+
+`Result<T>` here is the app's own `sealed interface Result<out T> { Success,
+Failure(AppError) }`, not `kotlin.Result`, which carries a `Throwable` and lets
+any exception through as "expected."
+
+## Who catches what
+
+| Layer | Job |
+|---|---|
+| Data source | Throws. Retrofit and Room are allowed to |
+| Repository | The **only** `try`. Catches `IOException` (→ `Offline`, or `Timeout` for `SocketTimeoutException`), `HttpException` (→ by status code), `SerializationException` (→ `Unexpected`). Nothing broader |
+| Use case | Returns `Result`. Adds its own `Validation` or `Conflict` when a client rule says no |
+| ViewModel | `when (error)` over every kind → `UiState.Error(message, canRetry)`. No `else` branch, so a new kind is a compile error |
+| Screen | Shows the message and a retry when `canRetry`. Never the raw server text |
+
+Never `catch (e: Exception)` in a suspend function. It catches
+`CancellationException` too, and a cancelled screen keeps running. If you truly
+must, rethrow it first.
+
+## 401 is global
+
+A 401 means the token is gone or expired, and with no refresh token nothing can
+fix it on that call. An OkHttp interceptor clears the stored session on any 401.
+The app's session `Flow` then emits `LoggedOut`, and the nav host sends the user
+to login. The repository still returns `Unauthorized`, so the screen doesn't
+spin while that happens.
+
+## Fail closed
+
+If the stored session can't be read (corrupt DataStore, decryption failure),
+the user is logged out. They are never treated as logged in with a partial
+session.
+
+## Tests
+
+For every repository: a MockWebServer test per status code the endpoint really
+returns, plus malformed JSON and `SocketPolicy.DISCONNECT_AT_START`. For every
+ViewModel: one test per error kind it can show, asserting the message and
+`canRetry`.
