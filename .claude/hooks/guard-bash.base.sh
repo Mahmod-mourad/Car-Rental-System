@@ -55,15 +55,15 @@ guard_bash_segments() {
 guard_bash_git() {
   local c="$1"
   local git='(^|[^[:alnum:]_-])git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+'
-  printf '%s' "$c" | grep -qE "${git}reset[[:space:]]+(.*[[:space:]])?--hard" &&
+  grep -qE "${git}reset[[:space:]]+(.*[[:space:]])?--hard" <<<"$c" &&
     guard_bash_block "git reset --hard throws away uncommitted work. Stash it, or ask me to run it."
-  printf '%s' "$c" | grep -qE "${git}clean[[:space:]]+(.*[[:space:]])?-[a-zA-Z]*f" &&
+  grep -qE "${git}clean[[:space:]]+(.*[[:space:]])?-[a-zA-Z]*f" <<<"$c" &&
     guard_bash_block "git clean -f deletes untracked files for good. List them with git clean -n and ask me."
-  printf '%s' "$c" | grep -qE "${git}(checkout|restore)[[:space:]]+(.*[[:space:]])?(--[[:space:]]+)?\.([[:space:]]|$)" &&
+  grep -qE "${git}(checkout|restore)[[:space:]]+(.*[[:space:]])?(--[[:space:]]+)?\.([[:space:]]|$)" <<<"$c" &&
     guard_bash_block "Discarding every change in the working tree. Restore single files by name, or ask me."
-  printf '%s' "$c" | grep -qE "${git}push[[:space:]]+(.*[[:space:]])?(--force([[:space:]]|$)|-[a-zA-Z]*f[a-zA-Z]*([[:space:]]|$))" &&
+  grep -qE "${git}push[[:space:]]+(.*[[:space:]])?(--force([[:space:]]|$)|-[a-zA-Z]*f[a-zA-Z]*([[:space:]]|$))" <<<"$c" &&
     guard_bash_block "Force push rewrites shared history. Use --force-with-lease, or ask me."
-  printf '%s' "$c" | grep -qE "${git}branch[[:space:]]+(.*[[:space:]])?-D([[:space:]]|$)" &&
+  grep -qE "${git}branch[[:space:]]+(.*[[:space:]])?-D([[:space:]]|$)" <<<"$c" &&
     guard_bash_block "git branch -D deletes a branch even if it is not merged. Use -d, or ask me."
   return 0
 }
@@ -74,8 +74,8 @@ guard_bash_git() {
 # change or read a database.
 guard_bash_prod() {
   local c="$1"
-  printf '%s' "$c" | grep -qiE '(^|[^[:alnum:]])(prod|production)([^[:alnum:]]|$)' || return 0
-  printf '%s' "$c" | grep -qiE '(^|[^[:alnum:]_])(psql|mysql|mongosh|supabase|migrate|migration|prisma|drop|truncate|delete[[:space:]]+from)([^[:alnum:]_]|$)' &&
+  grep -qiE '(^|[^[:alnum:]])(prod|production)([^[:alnum:]]|$)' <<<"$c" || return 0
+  grep -qiE '(^|[^[:alnum:]_])(psql|mysql|mongosh|supabase|migrate|migration|prisma|drop|truncate|delete[[:space:]]+from)([^[:alnum:]_]|$)' <<<"$c" &&
     guard_bash_block "This looks like it touches production data. Not allowed from an agent session."
   return 0
 }
@@ -85,15 +85,57 @@ guard_bash_prod() {
 # config/.env.production). Templates like .env.example are fine, and so are
 # `ls` and the setup step `cp .env.example .env`, because neither reveals a
 # value. `process.env` is code, not a file, and does not match.
+
+# Prints the words of a jq call that name files, one per line: the arguments
+# after the filter, and the file given to --rawfile, --slurpfile or -f. With
+# --args or --jsonargs those arguments are strings, not files. Returns 1 when
+# the quoting can't be split, so the caller scans the whole command instead.
+# It also returns 1 on any substitution ($(..), `..`, <(..), >(..)): the shell
+# runs it wherever it sits, even inside a word jq itself never opens.
+guard_bash_jq_files() {
+  local toks t i=1 filter=0 strargs=0
+  local -a args=()
+  case "$1" in *'$('*|*'`'*|*'<('*|*'>('*) return 1 ;; esac
+  toks=$(printf '%s' "$1" | xargs -n1 printf '%s\n' 2>/dev/null) || return 1
+  while IFS= read -r t; do args+=("$t"); done <<<"$toks"
+  while [ "$i" -lt "${#args[@]}" ]; do
+    t="${args[$i]}"
+    case "$t" in
+      --arg|--argjson) i=$((i + 3)); continue ;;
+      --slurpfile|--rawfile) printf '%s\n' "${args[$((i + 2))]:-}"; i=$((i + 3)); continue ;;
+      # -f alone, or inside a cluster of short flags (-nf, -fr): the next word
+      # is the program file. Long options (--unbuffered) are not clusters.
+      --from-file|-f*|-[!-]*f*) printf '%s\n' "${args[$((i + 1))]:-}"; filter=1; i=$((i + 2)); continue ;;
+      --indent|-L) i=$((i + 2)); continue ;;
+      --args|--jsonargs) strargs=1; i=$((i + 1)); continue ;;
+      -*) i=$((i + 1)); continue ;;
+    esac
+    if [ "$filter" -eq 0 ]; then
+      filter=1
+    elif [ "$strargs" -eq 0 ]; then
+      printf '%s\n' "$t"
+    fi
+    i=$((i + 1))
+  done
+}
+
 guard_bash_env() {
-  local c="$1" seg name names
+  local c="$1" seg scan name names files
   while IFS= read -r seg; do
-    names=$(printf '%s' "$seg" | grep -oE '(^|[^[:alnum:]_.-])\.env(\.[[:alnum:]_-]+)*' | sed -E 's/^[^.]*//' || true)
+    scan="$seg"
+    # A jq filter names keys, not files: `jq '.env' settings.json` reads no env
+    # file. So in a jq call only the words that name files are scanned. If the
+    # quoting can't be split, the whole segment is scanned (fail closed).
+    if grep -qE '^[[:space:]]*jq([[:space:]]|$)' <<<"$seg" &&
+      files=$(guard_bash_jq_files "$seg"); then
+      scan=" $(tr '\n' ' ' <<<"$files")"
+    fi
+    names=$(printf '%s' "$scan" | grep -oE '(^|[^[:alnum:]_.-])\.env(\.[[:alnum:]_-]+)*' | sed -E 's/^[^.]*//' || true)
     [ -z "$names" ] && continue
-    printf '%s' "$seg" | grep -qE '^[[:space:]]*ls([[:space:]]|$)' && continue
-    printf '%s' "$seg" | grep -qE "^[[:space:]]*cp[[:space:]]+(-n[[:space:]]+)?(\./)?${GUARD_BASH_ENV_TEMPLATES}[[:space:]]+(\./)?\.env(\.local)?[[:space:]]*$" && continue
+    grep -qE '^[[:space:]]*ls([[:space:]]|$)' <<<"$seg" && continue
+    grep -qE "^[[:space:]]*cp[[:space:]]+(-n[[:space:]]+)?(\./)?${GUARD_BASH_ENV_TEMPLATES}[[:space:]]+(\./)?\.env(\.local)?[[:space:]]*$" <<<"$seg" && continue
     while IFS= read -r name; do
-      printf '%s' "$name" | grep -qE "^${GUARD_BASH_ENV_TEMPLATES}$" && continue
+      grep -qE "^${GUARD_BASH_ENV_TEMPLATES}$" <<<"$name" && continue
       guard_bash_block "Commands that read or change env files ($name) are not allowed. Ask me for the value you need."
     done <<< "$names"
   done < <(guard_bash_segments "$c")

@@ -21,6 +21,7 @@ internal fun CarDetailsScreen(viewModel: CarDetailsViewModel = hiltViewModel(), 
 internal fun CarDetailsContent(state: CarDetailsUiState, onEvent: (CarDetailsEvent) -> Unit, onBack: () -> Unit) {
     when (state) {
         CarDetailsUiState.Loading -> LoadingState()
+        CarDetailsUiState.Empty -> EmptyState(R.string.car_details_gone, action = { onBack() })
         is CarDetailsUiState.Error -> ErrorState(state.message, onRetry = { onEvent(Retry) }.takeIf { state.canRetry })
         is CarDetailsUiState.Success -> CarDetailsBody(state.car, onEvent)
     }

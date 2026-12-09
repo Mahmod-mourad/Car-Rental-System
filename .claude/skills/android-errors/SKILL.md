@@ -30,9 +30,9 @@ The first eight match the server's table. `Offline` and `Timeout` exist only on
 a client, and the user needs different words for each: "you're offline" is not
 "the server is slow."
 
-`Result<T>` here is the app's own `sealed interface Result<out T> { Success,
-Failure(AppError) }`, not `kotlin.Result`, which carries a `Throwable` and lets
-any exception through as "expected."
+`Result<T, AppError>` here is the app's own `sealed interface Result<out T, out E>
+{ Success(value: T), Failure(error: E) }` in `core/common`, not `kotlin.Result`,
+which carries a `Throwable` and lets any exception through as "expected."
 
 ## Who catches what
 
@@ -47,6 +47,19 @@ any exception through as "expected."
 Never `catch (e: Exception)` in a suspend function. It catches
 `CancellationException` too, and a cancelled screen keeps running. If you truly
 must, rethrow it first.
+
+## Timeouts and retries
+
+- Every call has a timeout: set connect, read, and write on the one OkHttp
+  client in `core/network`, never left at the default. A free-tier server
+  that sleeps can take most of a minute to wake on its first call; give that
+  call a longer timeout or a "waking the server" message, not a silent spinner.
+- Retry only what is safe to repeat: GETs, and writes the server makes
+  idempotent (an idempotency key it checks). A booking or payment POST that
+  timed out may have succeeded. Don't send it again; reload the user's
+  bookings and show what's there.
+- No automatic retry loops in the repository. The user retries from the error
+  state, and the ViewModel ignores a second tap while a request is in flight.
 
 ## 401 is global
 

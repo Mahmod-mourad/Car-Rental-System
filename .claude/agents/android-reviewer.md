@@ -43,7 +43,8 @@ to a concrete failure is a question, not a finding.
 6. **R8 and the wire.** An enum sent with `.name`. A new `@Serializable`
    class used through reflection or generics without a keep rule. A field
    renamed or removed in a DTO the server still sends, or a request field the
-   server doesn't accept (check the Nest DTO: it rejects unknown fields).
+   server doesn't accept (check the server's request schema; many reject
+   unknown fields).
 7. **Security.** A token or user data in logs. A secret or API key in
    `BuildConfig` or resources. Cleartext traffic outside the debug network
    config. An exported component with no reason.
@@ -54,7 +55,7 @@ to a concrete failure is a question, not a finding.
 ## Output
 
 ```
-HIGH   feature/booking/.../BookingViewModel.kt:58  Total computed on the client (days * dailyRate) and shown as the price. Server computes it with its own rule; they will drift. Use the quote endpoint.
+HIGH   feature/booking/.../BookingViewModel.kt:58  Total computed on the client (days * dailyRate) and shown as the price. Server computes it with its own rule; they will drift. Ask the server for the total.
 MEDIUM core/network/.../ErrorMapper.kt:22          `else -> Unexpected` hides 429; user sees "something went wrong" instead of "try again in a moment".
 QUESTION feature/cars/.../CarListScreen.kt:91      Is `cars` a stable list? If it's rebuilt on each emission, every row recomposes.
 ```

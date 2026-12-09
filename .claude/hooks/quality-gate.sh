@@ -40,8 +40,8 @@ set -uo pipefail
 MAX_BLOCKS="${QUALITY_GATE_MAX_BLOCKS:-3}"
 TAIL_LINES="${QUALITY_GATE_TAIL_LINES:-40}"
 LOG_FILE="${QUALITY_GATE_LOG:-$HOME/.claude/logs/quality-gate.jsonl}"
-SOURCE_EXT='ts|tsx|js|jsx|mjs|cjs|cs|py|tf|kt|kts'
-SOURCE_PATHSPECS=('*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' '*.cs' '*.py' '*.tf' '*.kt' '*.kts')
+SOURCE_EXT='ts|tsx|js|jsx|mjs|cjs|cs|py|tf|kt|kts|versions\.toml'
+SOURCE_PATHSPECS=('*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' '*.cs' '*.py' '*.tf' '*.kt' '*.kts' '*.versions.toml')
 
 input=$(cat)
 session=$(printf '%s' "$input" | jq -r '.session_id // "default"' 2>/dev/null | tr -cd 'A-Za-z0-9_-')

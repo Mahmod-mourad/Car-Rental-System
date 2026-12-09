@@ -30,52 +30,52 @@ changed_files=$( { git diff HEAD --name-only; git diff --cached --name-only; pri
 
 flags=()
 
-echo "$diff" | grep -qE '^\+.*\b(console\.log|debugger)\s*\(' && \
+grep -qE '^\+.*\b(console\.log|debugger)\s*\(' <<<"$diff" && \
   flags+=("Housekeeping: debug output left in the diff (console.log / debugger).")
 
-echo "$diff" | grep -qE '^\+.*(\bLog\.[vd]\(|\bprintln\(|\.printStackTrace\(\))' && \
+grep -qE '^\+.*(\bLog\.[vd]\(|\bprintln\(|\.printStackTrace\(\))' <<<"$diff" && \
   flags+=("Housekeeping: debug output left in the diff (Log.d / println / printStackTrace). Use the app's logger, which is stripped from release builds.")
 
-echo "$diff" | grep -qE '^\+.*\b(TODO|FIXME)\b' && \
+grep -qE '^\+.*\b(TODO|FIXME)\b' <<<"$diff" && \
   flags+=("Housekeeping: a TODO/FIXME in the diff — does it reference an issue?")
 
-echo "$diff" | grep -qiE '^\+.*\b(password|secret|api[_-]?key|token)\s*[:=]\s*[`"'"'"'][A-Za-z0-9_\-]{8,}' && \
+grep -qiE '^\+.*\b(password|secret|api[_-]?key|token)\s*[:=]\s*[`"'"'"'][A-Za-z0-9_\-]{8,}' <<<"$diff" && \
   flags+=("Security: a literal that looks like a secret is in the diff.")
 
-if echo "$changed_files" | grep -qE '\.(ts|tsx|js|jsx|cs|py|kt)$'; then
+if grep -qE '\.(ts|tsx|js|jsx|cs|py|kt)$' <<<"$changed_files"; then
   code_files=$(echo "$changed_files" | grep -E '\.(ts|tsx|js|jsx|cs|py|kt)$' | grep -vE '\.(test|spec)\.|__tests__|/tests?/|/androidTest/')
   test_files=$(echo "$changed_files" | grep -E '\.(test|spec)\.|__tests__|/tests?/|/androidTest/')
   [ -n "$code_files" ] && [ -z "$test_files" ] && \
     flags+=("Tests: source changed, no test file touched in this diff.")
 fi
 
-echo "$changed_files" | grep -qiE 'migrat' && \
+grep -qiE 'migrat' <<<"$changed_files" && \
   flags+=("Data: migration touched — check the Data section (indexed FKs, no float money, fail-closed tenant filter).")
 
-echo "$changed_files" | grep -qiE '(auth|jwt|session|permission)' && \
+grep -qiE '(auth|jwt|session|permission)' <<<"$changed_files" && \
   flags+=("Security: auth-adjacent file touched — is there a per-resource authorization test?")
 
 # Error handling (error-handling.md). An empty catch is a lint error already;
 # these are the swallows a linter can't see: a catch that hands back a default.
 added=$(echo "$diff" | grep -E '^\+' | grep -vE '^\+\+\+')
-echo "$added" | grep -qE 'catch[[:space:]]*(\([^)]*\))?[[:space:]]*\{[[:space:]]*return[[:space:]]+(\[\]|null|undefined|false|0|default|""|Array\.Empty|Enumerable\.Empty)' && \
+grep -qE 'catch[[:space:]]*(\([^)]*\))?[[:space:]]*\{[[:space:]]*return[[:space:]]+(\[\]|null|undefined|false|0|default|""|Array\.Empty|Enumerable\.Empty)' <<<"$added" && \
   flags+=("Errors: a catch returns a default (empty list, null, false). That turns an outage into wrong data — see error-handling.md, \"Never swallow an error\".")
-echo "$added" | grep -qE '\.catch\([[:space:]]*\(\)[[:space:]]*=>[[:space:]]*(\[\]|null|undefined|\{[[:space:]]*\}|false)' && \
+grep -qE '\.catch\([[:space:]]*\(\)[[:space:]]*=>[[:space:]]*(\[\]|null|undefined|\{[[:space:]]*\}|false)' <<<"$added" && \
   flags+=("Errors: a promise .catch() swallows the failure — see error-handling.md, \"Never swallow an error\".")
 # Kotlin: try/catch is an expression, so the swallow has no `return`.
-echo "$added" | grep -qE 'catch[[:space:]]*\([^)]*\)[[:space:]]*\{[[:space:]]*(null|false|emptyList\(\)|emptyMap\(\)|listOf\(\))[[:space:]]*\}' && \
+grep -qE 'catch[[:space:]]*\([^)]*\)[[:space:]]*\{[[:space:]]*(null|false|emptyList\(\)|emptyMap\(\)|listOf\(\))[[:space:]]*\}' <<<"$added" && \
   flags+=("Errors: a Kotlin catch evaluates to a default (null, emptyList()). Return a typed AppError instead — see error-handling.md, \"Never swallow an error\".")
 
 # Access control (access-control.md).
-echo "$added" | grep -qE '@(Get|Post|Put|Patch|Delete)\(|\.Map(Get|Post|Put|Patch|Delete|Methods)\(' && \
+grep -qE '@(Get|Post|Put|Patch|Delete)\(|\.Map(Get|Post|Put|Patch|Delete|Methods)\(' <<<"$added" && \
   flags+=("Access control: a new endpoint. Does it declare one permission from the matrix, and is there a test where another owner's id gets 404? See access-control.md.")
-echo "$added" | grep -qiE "(role|roles)[[:space:]]*(===?|!==?|\.includes\()[[:space:]]*['\"]|IsInRole\(|RequireRole\(|@Roles\(" && \
+grep -qiE "(role|roles)[[:space:]]*(===?|!==?|\.includes\()[[:space:]]*['\"]|IsInRole\(|RequireRole\(|@Roles\(" <<<"$added" && \
   flags+=("Access control: code checks a role name. Check a permission instead, and keep role names in the permission matrix — see access-control.md, \"RBAC\".")
 
 # Supply chain (supply-chain.md).
-echo "$changed_files" | grep -qE '(^|/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|[^/]+\.csproj|Directory\.Packages\.props|Directory\.Build\.props|requirements[^/]*\.txt|pyproject\.toml|build\.gradle(\.kts)?|settings\.gradle(\.kts)?|libs\.versions\.toml|gradle-wrapper\.properties)$' && \
+grep -qE '(^|/)(package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|[^/]+\.csproj|Directory\.Packages\.props|Directory\.Build\.props|requirements[^/]*\.txt|pyproject\.toml|build\.gradle(\.kts)?|settings\.gradle(\.kts)?|libs\.versions\.toml|gradle-wrapper\.properties)$' <<<"$changed_files" && \
   flags+=("Supply chain: a dependency manifest changed. Run the supply-chain-auditor agent: real package name, maintained, no surprise install scripts, lockfile updated — see supply-chain.md.")
-echo "$changed_files" | grep -qE '^\.github/workflows/|azure-pipelines\.yml$' && \
+grep -qE '^\.github/workflows/|azure-pipelines\.yml$' <<<"$changed_files" && \
   flags+=("Supply chain: CI changed. Actions pinned by commit SHA, permissions read-only by default, no secrets for fork PRs — see supply-chain.md, \"The build pipeline is production\".")
 
 [ ${#flags[@]} -eq 0 ] && exit 0

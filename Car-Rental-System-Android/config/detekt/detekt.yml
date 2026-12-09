@@ -21,9 +21,13 @@ complexity:
     threshold: 40
     # Compose previews and NavGraph builders are lists, not logic.
     ignoreAnnotated: ['Preview']
+    # ADR 004: tests get the 400-line file limit, and the function limits are
+    # off. A test reads top to bottom; splitting it to pass a count hides it.
+    excludes: &tests ['**/test/**', '**/androidTest/**', '**/testFixtures/**']
   CyclomaticComplexMethod:
     active: true
     threshold: 10
+    excludes: *tests
     # A `when` over a sealed type is one decision with N arms, not N decisions.
     ignoreSimpleWhenEntries: true
   LongParameterList:
@@ -56,7 +60,7 @@ style:
     active: true
     # Dimensions and colors come from the design tokens, so a magic number in UI
     # code is exactly the bug this rule exists for. Tests and previews are exempt.
-    excludes: ['**/test/**', '**/androidTest/**']
+    excludes: *tests
     ignoreAnnotated: ['Preview']
     ignorePropertyDeclaration: true
   ForbiddenComment:

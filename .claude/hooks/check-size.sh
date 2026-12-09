@@ -47,7 +47,10 @@ fi
 is_skipped() {
   case "$1" in
     */Migrations/*|Migrations/*|*/migrations/*|migrations/*) return 0 ;;
-    */obj/*|obj/*|*/bin/*|bin/*|*/node_modules/*|*/build/*|build/*) return 0 ;;
+    */obj/*|obj/*|*/bin/*|bin/*|*/node_modules/*) return 0 ;;
+    # Gradle build output. Only for Kotlin: a build/ folder elsewhere can hold
+    # real source (a build script, a build feature).
+    */build/*.kt|build/*.kt|*/build/*.kts|build/*.kts) return 0 ;;
     *.g.cs|*.g.i.cs|*.Designer.cs|*.designer.cs|*ModelSnapshot.cs|*.generated.*|*/generated/*|generated/*) return 0 ;;
   esac
   return 1
@@ -86,7 +89,7 @@ code_lines() {
 over=()
 while IFS= read -r f; do
   [ -n "$f" ] || continue
-  printf '%s' "$f" | grep -qE "\.(${ext_re})$" || continue
+  grep -qE "\.(${ext_re})$" <<<"$f" || continue
   [ -f "$f" ] || continue
   is_skipped "$f" && continue
   grep -qE 'size-limit: allow[^A-Za-z0-9]*[A-Za-z][^*]{7,}' "$f" && continue

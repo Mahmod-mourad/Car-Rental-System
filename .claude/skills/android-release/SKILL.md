@@ -75,10 +75,25 @@ exists.
 
 ## Dependencies
 
-Turn on Gradle dependency locking (`dependencyLocking { lockAllConfigurations() }`)
-so `gradle.lockfile` pins transitive versions, and osv-scanner in CI can read
-them. Every version lives in `gradle/libs.versions.toml`, never inline in a
-module. A new dependency goes through the `supply-chain-auditor` agent.
+Turn on Gradle dependency locking in the convention plugin, for every module:
+
+```kotlin
+dependencyLocking {
+    lockAllConfigurations()
+    lockMode = LockMode.STRICT
+}
+```
+
+Then `gradle.lockfile` pins every transitive version, osv-scanner in CI can
+read them, and STRICT fails the build when a module has no lock state or
+resolves something else. That's the Gradle form of a frozen install. CI checks
+that STRICT is set and the lockfiles are committed.
+
+After changing a version, rewrite the locks and commit them with the change:
+`./gradlew <every module>:dependencies --write-locks`, or one `resolveAndLockAll`
+task in build-logic that resolves every configuration. Every version lives in
+`gradle/libs.versions.toml`, never inline in a module. A new dependency goes
+through the `supply-chain-auditor` agent.
 
 ## Before a release, say
 

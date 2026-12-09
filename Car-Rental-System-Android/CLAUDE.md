@@ -51,7 +51,7 @@ core/
   datastore/              session and settings
   designsystem/           theme, tokens, shared components
   testing/                fakes, MainDispatcherRule, MockWebServer helpers
-feature/Car Rental Android/           ui/  presentation/  usecase/  domain/  data/
+feature/<feature>/        ui/  presentation/  usecase/  domain/  data/
 konsist-test/             the layer rules, run as unit tests
 gradle/libs.versions.toml every dependency version, nowhere else
 ```
@@ -59,7 +59,7 @@ gradle/libs.versions.toml every dependency version, nowhere else
 ## Commands
 ```bash
 ./gradlew assembleDebug
-./gradlew :feature:Car Rental Android:testDebugUnitTest
+./gradlew :feature:<feature>:testDebugUnitTest
 ./gradlew detekt ktlintCheck :konsist-test:test   # what the Stop hook runs
 ./gradlew ktlintFormat
 ./gradlew recordRoborazziDebug                    # re-record screenshots, on purpose only
@@ -105,7 +105,7 @@ the gaps it covers ship.
 3. **Build it test-first.** `android-feature` for the order (data → domain →
    use case → ViewModel → screen), `tdd` for the loop, `android-errors`,
    `android-offline-data`, and `compose-screen` at their layers. Run
-   `./gradlew :feature:<name>:testDebugUnitTest` as you go.
+   `./gradlew :feature:<feature>:testDebugUnitTest` as you go.
 4. **Gate.** The Stop hook runs Detekt, ktlint, Konsist, file size, and the
    changed modules' tests. A failure means fix the code, never the check.
 5. **Look at it.** `android-verify`: emulator, four conditions, logcat. No
@@ -115,7 +115,7 @@ the gaps it covers ship.
    `supply-chain-auditor` for any new dependency. Fix every HIGH; answer
    every QUESTION.
 7. **Ship check.** Before calling a phase done: the full CI set locally
-   (`./gradlew detekt ktlintCheck :konsist-test:test testDebugUnitTest
+   (`./gradlew detekt ktlintCheck lint :konsist-test:test test
    :app:assembleRelease`), plus the `release-gate` agent if it is installed.
 8. **Commit and PR,** when asked, on the feature branch: `commit-pr` for the
    message, `pr` for the description. No AI attribution lines.

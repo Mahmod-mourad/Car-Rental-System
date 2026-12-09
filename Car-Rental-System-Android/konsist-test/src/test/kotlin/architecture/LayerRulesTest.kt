@@ -3,6 +3,7 @@ package architecture
 import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.architecture.KoArchitectureCreator.assertArchitecture
 import com.lemonappdev.konsist.api.architecture.Layer
+import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
 import com.lemonappdev.konsist.api.verify.assertFalse
 import com.lemonappdev.konsist.api.verify.assertTrue
 import org.junit.jupiter.api.Test
@@ -50,7 +51,7 @@ class LayerRulesTest {
     @Test
     fun `domain is plain Kotlin`() {
         production.files
-            .filter { it.packagee?.name?.contains(".domain") == true }
+            .filter { it.inLayer("domain") }
             .assertFalse(additionalMessage = "domain/ must not import Android, HTTP, JSON, or a database") { file ->
                 file.imports.any { import ->
                     FRAMEWORK_PREFIXES.any { import.name.startsWith(it) }
@@ -61,10 +62,21 @@ class LayerRulesTest {
     @Test
     fun `only the data layer touches Retrofit, Room, OkHttp, or serialization`() {
         production.files
-            .filter { it.packagee?.name?.contains(".data") != true }
-            .filter { it.packagee?.name?.contains(".core.") != true }
+            .filterNot { it.inLayer("data") || it.inLayer("core") }
             .assertFalse(additionalMessage = "move this call into a repository in data/") { file ->
                 file.imports.any { import -> DATA_ONLY_PREFIXES.any { import.name.startsWith(it) } }
+            }
+    }
+
+    // The architecture rule above lets ui and presentation use domain models,
+    // and domain also holds the repository interfaces. This closes that gap:
+    // a ViewModel goes through a use case, and a screen through its ViewModel.
+    @Test
+    fun `ui and presentation never reach a repository`() {
+        production.files
+            .filter { it.inLayer("ui") || it.inLayer("presentation") }
+            .assertFalse(additionalMessage = "call a use case; the repository belongs to it") { file ->
+                file.imports.any { it.name.substringAfterLast('.').endsWith("Repository") }
             }
     }
 
@@ -75,14 +87,16 @@ class LayerRulesTest {
             .flatMap { it.properties() }
             .filter { it.hasPublicOrDefaultModifier }
             .assertFalse(additionalMessage = "expose StateFlow, keep MutableStateFlow private") {
-                it.type?.name?.startsWith("Mutable") == true
+                // An inferred type (`val state = MutableStateFlow(..)`) has no
+                // declared type, so read the initializer instead.
+                it.type?.name?.startsWith("Mutable") ?: INFERRED_MUTABLE.containsMatchIn(it.text)
             }
     }
 
     @Test
     fun `use cases have one public entry point`() {
         production.classes()
-            .filter { it.resideInPackage("..usecase..") }
+            .filter { it.resideInPackage("..usecase..") && it.name.endsWith("UseCase") }
             .assertTrue(additionalMessage = "a use case is one operator fun invoke") { useCase ->
                 val public = useCase.functions().filter { it.hasPublicOrDefaultModifier }
                 public.size == 1 && public.single().name == "invoke"
@@ -100,6 +114,8 @@ class LayerRulesTest {
     }
 
     private companion object {
+        val INFERRED_MUTABLE = Regex("""=\s*[Mm]utable\w*\(""")
+
         val FRAMEWORK_PREFIXES = listOf(
             "android.", "androidx.", "retrofit2.", "okhttp3.", "kotlinx.serialization.",
             "com.google.gson.", "dagger.", "javax.inject.", "kotlinx.coroutines.Dispatchers",
@@ -107,5 +123,8 @@ class LayerRulesTest {
         val DATA_ONLY_PREFIXES = listOf(
             "retrofit2.", "okhttp3.", "androidx.room.", "androidx.datastore.", "kotlinx.serialization.json.",
         )
+
+        /** True when one segment of the file's package is [layer]: `data` matches `.data.`, not `.database`. */
+        fun KoFileDeclaration.inLayer(layer: String) = packagee?.name?.split('.')?.contains(layer) == true
     }
 }

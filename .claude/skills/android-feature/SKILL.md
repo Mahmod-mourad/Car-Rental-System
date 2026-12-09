@@ -39,8 +39,13 @@ Answer in a few lines:
 3. Every failure the user can hit, and the `AppError` each becomes
    (`android-errors`). A 409 on a booking is not the same screen as a timeout.
 4. What the screen shows offline with a cold cache (`android-offline-data`).
+5. What happens when it runs twice at once, or out of order: a double-tapped
+   Book or Pay button, a retry after a timeout that did reach the server, a
+   stale response landing after a newer one, someone else's id in the route.
+   Disable the button while a write is in flight, and never retry a write
+   unless the server makes it idempotent (`android-errors`).
 
-If you can't answer 1 or 3, read more code or ask. Don't guess a JSON field.
+If you can't answer 1, 3, or 5, read more code or ask. Don't guess a JSON field.
 
 ## Build bottom-up
 
@@ -57,7 +62,7 @@ API returns as-is doesn't need a domain class of its own; the mapper's output
 is enough. Value objects validate in their factory.
 *Done when* plain JUnit tests cover every rule, with `now` passed in.
 
-**3. Use case.** One class, one `invoke`, returns `Result<T, AppError>`. Takes
+**3. Use case.** One class named `<Verb><Noun>UseCase`, one `invoke`, returns `Result<T, AppError>`. Takes
 repository interfaces from `domain/`, gets them injected. If the use case only
 forwards one repository call, it still exists: it is where the next rule lands.
 *Done when* tests with fake repositories cover success and each error kind.
@@ -80,8 +85,9 @@ has recorded all four.
 
 - Skip a layer "for one read." A ViewModel calling a repository skips the use
   case, where the next rule would have gone.
-- Put a `when (role)` in a screen to decide what someone may do. Ask the API,
-  or read a permission flag the API returned.
+- Treat a `when (role)` in a screen as the check on what someone may do.
+  Hiding a button by role is fine as UX; the API still decides, and the
+  screen handles its 403.
 - Share a DTO between features. Each feature maps what it needs.
 - `GlobalScope`, `runBlocking` outside tests, or a hardcoded `Dispatchers.IO`
   (inject it).

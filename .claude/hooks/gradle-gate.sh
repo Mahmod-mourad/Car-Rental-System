@@ -63,10 +63,14 @@ module_of() {
 }
 
 # Android modules run testDebugUnitTest; plain Kotlin/JVM modules run test.
+# A module is Android when it applies an Android plugin (com.android.*, or a
+# plugin id like android.library or app.android.feature) or has an android {}
+# block. A JVM module that only depends on androidx.* is not.
+ANDROID_PLUGIN='com\.android\.|(^|[^[:alnum:]_])android([.-](application|library|feature|test|dynamic-feature)|Application|Library|Feature|Test|DynamicFeature)|^[[:space:]]*android[[:space:]]*\{'
 test_task_of() {
   local dir="${1#:}"
   dir="${dir//://}"
-  if grep -qE 'android|com\.android' "$dir/build.gradle.kts" 2>/dev/null; then
+  if grep -qE "$ANDROID_PLUGIN" "$dir/build.gradle.kts" 2>/dev/null; then
     printf '%s:testDebugUnitTest' "$1"
   else
     printf '%s:test' "$1"
@@ -80,7 +84,7 @@ for f in "${files[@]}"; do
     build-logic/*|gradle/*|build.gradle.kts|settings.gradle.kts) everything=1; continue ;;
   esac
   m=$(module_of "$f") || { everything=1; continue; }
-  case "$m" in :build-logic*|:konsist-test) continue ;; esac
+  [ "$m" = ":konsist-test" ] && continue
   modules+=("$m")
 done
 

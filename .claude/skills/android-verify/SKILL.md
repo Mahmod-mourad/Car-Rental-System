@@ -22,12 +22,12 @@ mark the change verified.
 
 ## 2. Backend
 
-The `dev` flavor calls `http://10.0.2.2:3001`, the host's localhost seen from
-the emulator. Check the API is listening before blaming the app (the emulator
+The `dev` flavor calls `http://10.0.2.2:<port>`, the host's localhost seen
+from the emulator. The port is the API's; the project's CLAUDE.md names it. Check the API is listening before blaming the app (the emulator
 has no `curl`, and the pack denies it on the host anyway):
 
 ```bash
-lsof -nP -iTCP:3001 -sTCP:LISTEN    # nothing printed: start the API first
+lsof -nP -iTCP:<port> -sTCP:LISTEN  # nothing printed: start the API first
 ```
 
 ## 3. Build, install, launch
@@ -74,7 +74,7 @@ screen looked fine.
 ## Report
 
 ```
-Verified on: Pixel 8 API 36 emulator, dev flavor, API at 10.0.2.2:3001
+Verified on: Pixel 8 API 36 emulator, dev flavor, API at 10.0.2.2:<port>
 Screen: Car details (feature/cars)
 Light ✓  Dark ✓  200% text ✓ (title wraps, fine)  Offline ✓ (cached car, "updated 2h ago")
 Logcat: no errors
