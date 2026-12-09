@@ -44,4 +44,5 @@ dependencyResolutionManagement {
 rootProject.name = "car-rental-android"
 
 include(":app")
+include(":core:common")
 include(":konsist-test")

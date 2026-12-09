@@ -22,13 +22,20 @@ sealed interface AppError {
     data object ExternalFailure : AppError   // 502, 503, 504
     data object Offline : AppError           // no route to the server
     data object Timeout : AppError           // server reachable, too slow
-    data class Unexpected(val cause: Throwable?) : AppError  // 500, bad JSON, the rest
+    data object Unexpected : AppError        // 500, bad JSON, the rest
 }
 ```
 
 The first eight match the server's table. `Offline` and `Timeout` exist only on
 a client, and the user needs different words for each: "you're offline" is not
 "the server is slow."
+
+`Unexpected` carries no exception. A parse error's message holds a slice of
+the response body, which on login means the token, and an `HttpException`
+holds the request with its `Authorization` header. Inside an error value,
+either one reaches every log line, crash report, and failed assertion that
+prints it. The repository's `catch` logs the cause's class name and leaves the
+message out, then returns `Unexpected`.
 
 `Result<T, AppError>` here is the app's own `sealed interface Result<out T, out E>
 { Success(value: T), Failure(error: E) }` in `core/common`, not `kotlin.Result`,

@@ -84,6 +84,15 @@ class LayerRulesTest {
             }
     }
 
+    // core.common.Result shadows kotlin.Result. An explicit import of the
+    // standard one still compiles, and then any exception passes as expected.
+    @Test
+    fun `nothing imports kotlin Result`() {
+        production.files.assertFalse(additionalMessage = "use core.common.Result, not kotlin.Result") { file ->
+            file.imports.any { it.name == "kotlin.Result" }
+        }
+    }
+
     @Test
     fun `view models expose state, not mutable state`() {
         production
