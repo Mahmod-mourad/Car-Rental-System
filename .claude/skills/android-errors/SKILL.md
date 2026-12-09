@@ -46,10 +46,16 @@ which carries a `Throwable` and lets any exception through as "expected."
 | Layer | Job |
 |---|---|
 | Data source | Throws. Retrofit and Room are allowed to |
-| Repository | The **only** `try`. Catches `IOException` (→ `Offline`, or `Timeout` for `SocketTimeoutException`), `HttpException` (→ by status code), `SerializationException` (→ `Unexpected`). Nothing broader |
+| Repository | Wraps every call in `apiCall` from `core/network`, the **only** `try` around HTTP. It maps `HttpException` by status, `SocketTimeoutException` → `Timeout`, any other `IOException` → `Offline` (except refused cleartext and SSL errors → `Unexpected`), `SerializationException` → `Unexpected`, and logs an `Unexpected`'s type or status, never its message. Nothing broader |
 | Use case | Returns `Result`. Adds its own `Validation` or `Conflict` when a client rule says no |
 | ViewModel | `when (error)` over every kind → `UiState.Error(message, canRetry)`. No `else` branch, so a new kind is a compile error |
 | Screen | Shows the message and a retry when `canRetry`. Never the raw server text |
+
+An endpoint that answers 204 is declared to return `Unit`. With a body type,
+Retrofit throws on the empty body, and that bug is not caught. Check what the
+server's 400 holds before filling `Validation.fields`: many servers send one
+400 for failed request validation (often a list of messages, not fields) and
+for business rules alike. Leave the fields empty until a form needs them.
 
 Never `catch (e: Exception)` in a suspend function. It catches
 `CancellationException` too, and a cancelled screen keeps running. If you truly

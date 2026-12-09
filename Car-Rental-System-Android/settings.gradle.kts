@@ -45,4 +45,5 @@ rootProject.name = "car-rental-android"
 
 include(":app")
 include(":core:common")
+include(":core:network")
 include(":konsist-test")
