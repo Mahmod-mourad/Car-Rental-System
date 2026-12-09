@@ -31,5 +31,13 @@ gradlePlugin {
             id = "carrental.quality"
             implementationClass = "QualityConventionPlugin"
         }
+        register("androidFeature") {
+            id = "carrental.android.feature"
+            implementationClass = "AndroidFeatureConventionPlugin"
+        }
+        register("hilt") {
+            id = "carrental.hilt"
+            implementationClass = "HiltConventionPlugin"
+        }
     }
 }

@@ -4,6 +4,7 @@
 plugins {
     alias(libs.plugins.carrental.jvm.library)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.carrental.hilt)
 }
 
 dependencies {

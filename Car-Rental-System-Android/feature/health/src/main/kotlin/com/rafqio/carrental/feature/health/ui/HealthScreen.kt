@@ -1,0 +1,112 @@
+package com.rafqio.carrental.feature.health.ui
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rafqio.carrental.feature.health.R
+import com.rafqio.carrental.feature.health.domain.ServerStatus
+import com.rafqio.carrental.feature.health.presentation.HealthUiState
+import com.rafqio.carrental.feature.health.presentation.HealthViewModel
+
+// Replaced by the design system's spacing tokens when core/designsystem lands.
+private val ScreenPadding = 24.dp
+private val ItemSpacing = 16.dp
+
+@Composable
+internal fun HealthScreen(viewModel: HealthViewModel = hiltViewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    HealthContent(state = state, onRetry = viewModel::retry)
+}
+
+@Composable
+internal fun HealthContent(
+    state: HealthUiState,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Scaffold(modifier = modifier) { padding ->
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(ScreenPadding),
+            verticalArrangement = Arrangement.spacedBy(ItemSpacing, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            when (state) {
+                HealthUiState.Checking -> Progress(R.string.health_checking)
+                HealthUiState.Waking -> Progress(R.string.health_waking)
+                is HealthUiState.Ready ->
+                    Message(if (state.status == ServerStatus.Up) R.string.health_up else R.string.health_degraded)
+                is HealthUiState.Error -> {
+                    Message(state.message)
+                    if (state.canRetry) {
+                        Button(onClick = onRetry) { Text(stringResource(R.string.health_retry)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Progress(
+    @StringRes message: Int,
+) {
+    CircularProgressIndicator()
+    Message(message)
+}
+
+@Composable
+private fun Message(
+    @StringRes message: Int,
+) {
+    // Polite live region: TalkBack reads each new status, so a user waiting
+    // through a cold start hears "waking", then the result.
+    Text(
+        text = stringResource(message),
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        style = MaterialTheme.typography.titleMedium,
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun CheckingPreview() = MaterialTheme { HealthContent(HealthUiState.Checking, onRetry = {}) }
+
+@Preview(showBackground = true)
+@Composable
+private fun WakingPreview() = MaterialTheme { HealthContent(HealthUiState.Waking, onRetry = {}) }
+
+@Preview(showBackground = true)
+@Composable
+private fun ReadyPreview() = MaterialTheme { HealthContent(HealthUiState.Ready(ServerStatus.Up), onRetry = {}) }
+
+@Preview(showBackground = true, fontScale = 2f)
+@Composable
+private fun OfflineLargeTextPreview() =
+    MaterialTheme {
+        HealthContent(HealthUiState.Error(R.string.health_error_offline, canRetry = true), onRetry = {})
+    }

@@ -118,17 +118,37 @@ class LayerRulesTest {
             }
     }
 
+    // Top level only: a nested declaration can't be more visible than its
+    // parent, so `data class Ready` inside an internal sealed interface is
+    // internal. The XNavigation.kt file is the one place allowed to be public.
     @Test
     fun `nothing in a feature is public except its navigation entry`() {
-        production
-            .classes()
-            .filter { it.resideInPackage("..feature..") }
-            .filterNot { it.name.endsWith("Navigation") || it.name.endsWith("Route") }
-            .assertFalse(
-                additionalMessage = "make it internal; other features use this one through its Navigation file",
-            ) {
-                it.hasPublicOrDefaultModifier
+        val message = "make it internal; other features use this one through its Navigation file"
+        val featureFiles =
+            production.files.filter { file ->
+                file.packagee
+                    ?.name
+                    ?.split('.')
+                    ?.contains("feature") == true &&
+                    !file.path.endsWith("Navigation.kt")
             }
+        featureFiles
+            .flatMap { it.classes(includeNested = false) }
+            .assertFalse(additionalMessage = message) { it.hasPublicOrDefaultModifier }
+        featureFiles
+            .flatMap { it.objects(includeNested = false) }
+            .assertFalse(additionalMessage = message) { it.hasPublicOrDefaultModifier }
+        featureFiles
+            .flatMap { it.interfaces(includeNested = false) }
+            .assertFalse(additionalMessage = message) { it.hasPublicOrDefaultModifier }
+        featureFiles
+            .flatMap { it.functions() }
+            .filter { it.isTopLevel }
+            .assertFalse(additionalMessage = message) { it.hasPublicOrDefaultModifier }
+        featureFiles
+            .flatMap { it.properties() }
+            .filter { it.isTopLevel }
+            .assertFalse(additionalMessage = message) { it.hasPublicOrDefaultModifier }
     }
 
     private companion object {

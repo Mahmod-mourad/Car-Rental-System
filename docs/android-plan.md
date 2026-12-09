@@ -215,7 +215,13 @@ with `release-gate` before merging.
    admin confirms it), total paid per booking, write a review, notifications
    with read and read-all.
 6. **Release.** Force update (backend change 2), R8, signing, dark mode,
-   accessibility pass, Play internal testing track.
+   accessibility pass, Play internal testing track. The prod API URL is not in
+   the repo: a release build takes it as `-Pcarrental.apiBaseUrl=https://.../`
+   and falls back to `https://api.invalid/`, so a build without it can never
+   reach a wrong server. Before the first real release, either commit the
+   Render URL (it is not a secret) or make a missing value fail the release
+   task. Also run one minified build end to end against an https server: the
+   debug run can't exercise R8 on the JSON decode.
 
 ---
 

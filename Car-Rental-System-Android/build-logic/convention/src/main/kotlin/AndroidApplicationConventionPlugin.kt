@@ -12,6 +12,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             pluginManager.apply("com.android.application")
             pluginManager.apply("org.jetbrains.kotlin.plugin.compose")
             pluginManager.apply("carrental.quality")
+            pluginManager.apply("carrental.hilt")
 
             extensions.configure<ApplicationExtension> {
                 compileSdk {
@@ -27,6 +28,12 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 }
                 buildFeatures {
                     compose = true
+                    buildConfig = true
+                }
+                // The app's lint run covers every module it depends on, so CI's
+                // :app:lint checks feature and core code too.
+                lint {
+                    checkDependencies = true
                 }
                 // R8 from day one: a missing keep rule shows up in the first
                 // release build of the feature that needs it, not months later.
