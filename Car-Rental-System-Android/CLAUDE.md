@@ -92,6 +92,38 @@ data/          DTOs, mappers, Retrofit, DAOs, repository impls → domain
   `android-errors`. Caching: `android-offline-data`. Screens:
   `compose-screen`. Shipping: `android-release`.
 
+## Workflow: one feature, start to commit
+
+Every step names the skill, agent, or tool that does it. Skipping one is how
+the gaps it covers ship.
+
+1. **Understand.** Read the endpoint's Nest controller and DTO. For anything
+   touching more than a few files, the `architect` agent plans it first; for
+   a decision that's hard to reverse, `tech-spec` writes it down. Check
+   current library APIs with Context7, not memory.
+2. **Branch.** `feat/android-<feature>` off main. Never work on main.
+3. **Build it test-first.** `android-feature` for the order (data → domain →
+   use case → ViewModel → screen), `tdd` for the loop, `android-errors`,
+   `android-offline-data`, and `compose-screen` at their layers. Run
+   `./gradlew :feature:<name>:testDebugUnitTest` as you go.
+4. **Gate.** The Stop hook runs Detekt, ktlint, Konsist, file size, and the
+   changed modules' tests. A failure means fix the code, never the check.
+5. **Look at it.** `android-verify`: emulator, four conditions, logcat. No
+   screenshot, not done.
+6. **Review.** `code-reviewer` and `android-reviewer` on the diff, in
+   parallel. Add `security-auditor` for auth, payments, or personal data, and
+   `supply-chain-auditor` for any new dependency. Fix every HIGH; answer
+   every QUESTION.
+7. **Ship check.** Before calling a phase done: the full CI set locally
+   (`./gradlew detekt ktlintCheck :konsist-test:test testDebugUnitTest
+   :app:assembleRelease`), plus the `release-gate` agent if it is installed.
+8. **Commit and PR,** when asked, on the feature branch: `commit-pr` for the
+   message, `pr` for the description. No AI attribution lines.
+
+Keep context small: one feature per session, `/compact` between layers, and
+send wide searches to `codebase-explorer` instead of reading twenty files
+into the main conversation.
+
 ## Conventions
 
 - **State:** one `StateFlow<UiState>` per ViewModel, sealed `UiState` with

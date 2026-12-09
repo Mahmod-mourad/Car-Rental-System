@@ -21,7 +21,15 @@
       "Glob(**)",
       "Grep(**)",
       "Read(**)",
-      "Write(**/src/**)"
+      "Write(**/src/**)",
+      "Bash(adb wait-for-device)",
+      "Bash(adb exec-out screencap:*)",
+      "Bash(adb shell cmd uimode:*)",
+      "Bash(adb shell settings put system font_scale:*)",
+      "Bash(adb shell svc wifi:*)",
+      "Bash(adb shell svc data:*)",
+      "Bash(emulator -avd:*)",
+      "Bash(lsof -nP -iTCP:*)"
     ],
     "ask": [
       "Bash(adb shell pm clear:*)",
