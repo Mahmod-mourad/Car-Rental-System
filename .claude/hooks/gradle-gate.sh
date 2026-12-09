@@ -52,6 +52,13 @@ if [ -z "${JAVA_HOME:-}" ]; then
     [ -d "$jbr" ] && { export JAVA_HOME="$jbr"; break; }
   done
 fi
+# And the SDK: Android Studio writes it to local.properties, but a hook's
+# environment has no ANDROID_HOME and a fresh checkout has no local.properties.
+if [ -z "${ANDROID_HOME:-}${ANDROID_SDK_ROOT:-}" ] && [ ! -f local.properties ]; then
+  for sdk in "$HOME/Library/Android/sdk" "$HOME/Android/Sdk"; do
+    [ -d "$sdk" ] && { export ANDROID_HOME="$sdk"; break; }
+  done
+fi
 
 # The Gradle path of the nearest folder above $1 that has its own build file.
 module_of() {

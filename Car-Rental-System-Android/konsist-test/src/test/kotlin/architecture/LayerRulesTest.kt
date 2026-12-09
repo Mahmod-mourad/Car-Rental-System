@@ -6,6 +6,7 @@ import com.lemonappdev.konsist.api.architecture.Layer
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
 import com.lemonappdev.konsist.api.verify.assertFalse
 import com.lemonappdev.konsist.api.verify.assertTrue
+import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 
 /**
@@ -28,11 +29,14 @@ import org.junit.jupiter.api.Test
  * with a suppression.
  */
 class LayerRulesTest {
-
     private val production = Konsist.scopeFromProduction()
 
     @Test
     fun `layers only call down`() {
+        // Konsist can't check layers that have no files. Until the first
+        // layer file exists this reports as skipped, never as passed. Once one
+        // exists anywhere, the rule runs, and a misplaced package fails it.
+        assumeTrue(production.files.any { f -> LAYERS.any { f.inLayer(it) } }, "no layer files yet")
         production.assertArchitecture {
             val ui = Layer("UI", "..feature..ui..")
             val presentation = Layer("Presentation", "..feature..presentation..")
@@ -82,7 +86,8 @@ class LayerRulesTest {
 
     @Test
     fun `view models expose state, not mutable state`() {
-        production.classes()
+        production
+            .classes()
             .filter { it.name.endsWith("ViewModel") }
             .flatMap { it.properties() }
             .filter { it.hasPublicOrDefaultModifier }
@@ -95,7 +100,8 @@ class LayerRulesTest {
 
     @Test
     fun `use cases have one public entry point`() {
-        production.classes()
+        production
+            .classes()
             .filter { it.resideInPackage("..usecase..") && it.name.endsWith("UseCase") }
             .assertTrue(additionalMessage = "a use case is one operator fun invoke") { useCase ->
                 val public = useCase.functions().filter { it.hasPublicOrDefaultModifier }
@@ -105,26 +111,43 @@ class LayerRulesTest {
 
     @Test
     fun `nothing in a feature is public except its navigation entry`() {
-        production.classes()
+        production
+            .classes()
             .filter { it.resideInPackage("..feature..") }
             .filterNot { it.name.endsWith("Navigation") || it.name.endsWith("Route") }
-            .assertFalse(additionalMessage = "make it internal; other features use this one through its Navigation file") {
+            .assertFalse(
+                additionalMessage = "make it internal; other features use this one through its Navigation file",
+            ) {
                 it.hasPublicOrDefaultModifier
             }
     }
 
     private companion object {
+        val LAYERS = listOf("ui", "presentation", "usecase", "domain", "data")
         val INFERRED_MUTABLE = Regex("""=\s*[Mm]utable\w*\(""")
 
-        val FRAMEWORK_PREFIXES = listOf(
-            "android.", "androidx.", "retrofit2.", "okhttp3.", "kotlinx.serialization.",
-            "com.google.gson.", "dagger.", "javax.inject.", "kotlinx.coroutines.Dispatchers",
-        )
-        val DATA_ONLY_PREFIXES = listOf(
-            "retrofit2.", "okhttp3.", "androidx.room.", "androidx.datastore.", "kotlinx.serialization.json.",
-        )
+        val FRAMEWORK_PREFIXES =
+            listOf(
+                "android.",
+                "androidx.",
+                "retrofit2.",
+                "okhttp3.",
+                "kotlinx.serialization.",
+                "com.google.gson.",
+                "dagger.",
+                "javax.inject.",
+                "kotlinx.coroutines.Dispatchers",
+            )
+        val DATA_ONLY_PREFIXES =
+            listOf(
+                "retrofit2.",
+                "okhttp3.",
+                "androidx.room.",
+                "androidx.datastore.",
+                "kotlinx.serialization.json.",
+            )
 
-        /** True when one segment of the file's package is [layer]: `data` matches `.data.`, not `.database`. */
+        /** True when one segment of the package is [layer]: `data` matches `.data.`, not `.database`. */
         fun KoFileDeclaration.inLayer(layer: String) = packagee?.name?.split('.')?.contains(layer) == true
     }
 }
