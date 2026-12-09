@@ -4,6 +4,12 @@ plugins {
 
 group = "com.rafqio.carrental.buildlogic"
 
+// build-logic is its own build, so it keeps its own lockfile.
+dependencyLocking {
+    lockAllConfigurations()
+    lockMode.set(LockMode.STRICT)
+}
+
 dependencies {
     compileOnly(libs.android.gradle.plugin)
     compileOnly(libs.kotlin.gradle.plugin)

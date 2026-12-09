@@ -68,6 +68,11 @@ gradle/libs.versions.toml every dependency version, nowhere else
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
+Every version is locked (STRICT) and every artifact's sha256 is pinned in
+`gradle/verification-metadata.xml`, so a changed version fails the build
+until both are rewritten. The update commands, in order, are at the top of
+the root `build.gradle.kts`.
+
 ## Layers: the app is the UI of the five
 
 The whole app is the **UI** layer of the system in

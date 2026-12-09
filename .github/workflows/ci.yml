@@ -101,6 +101,76 @@ jobs:
       - name: Build
         run: npm run build
 
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    # Least privilege: this job only reads the code.
+    permissions:
+      contents: read
+
+    defaults:
+      run:
+        working-directory: Car-Rental-System-Android
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      # The wrapper jar runs before any of our checks; make sure it's Gradle's.
+      - uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      # Compose 1.13 compiles against the 37.1 platform, which the runner
+      # image may not have yet. `yes` exits early by design, hence `|| true`.
+      - name: Android SDK platform 37.1
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          (yes || true) | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" "platforms;android-37.1" > /dev/null
+
+      # The Gradle form of a frozen install: STRICT locking (root
+      # build.gradle.kts) pins every version, verification-metadata.xml pins
+      # every hash. Gradle enforces both; this step catches a module whose
+      # lockfile was never written or never committed.
+      - name: Every module has a committed lockfile
+        run: |
+          missing=0
+          for build in $(git ls-files '*build.gradle.kts'); do
+            dir=$(dirname "$build")
+            [ "$dir" = . ] && continue
+            git ls-files --error-unmatch "$dir/gradle.lockfile" > /dev/null 2>&1 || {
+              echo "::error::$dir has no committed gradle.lockfile."; missing=1; }
+          done
+          git ls-files --error-unmatch gradle/verification-metadata.xml buildscript-gradle.lockfile > /dev/null || missing=1
+          exit "$missing"
+
+      # The same task list as the lock-writing command in build.gradle.kts.
+      - name: Static checks, layer rules, unit tests, debug build
+        run: ./gradlew --continue detekt ktlintCheck :konsist-test:test test assembleDebug
+
+      # Lint, and the release build with R8: most "works in debug, crashes in
+      # release" bugs only show up in a minified build. Runs even when the
+      # step above failed, so one run reports both.
+      - name: Lint and release build
+        if: success() || failure()
+        run: ./gradlew --continue :app:lint :app:assembleRelease
+
+      - name: File size limit
+        working-directory: .
+        run: .claude/hooks/check-size.sh --all --ext kt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: failure()
+        with:
+          name: android-reports
+          path: Car-Rental-System-Android/**/build/reports/
+          retention-days: 7
+
   docker:
     name: Docker images
     runs-on: ubuntu-latest
