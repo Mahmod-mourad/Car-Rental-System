@@ -20,17 +20,15 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.tooling.preview.PreviewLightDark
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rafqio.carrental.core.designsystem.CarRentalTheme
+import com.rafqio.carrental.core.designsystem.Spacing
 import com.rafqio.carrental.feature.health.R
 import com.rafqio.carrental.feature.health.domain.ServerStatus
 import com.rafqio.carrental.feature.health.presentation.HealthUiState
 import com.rafqio.carrental.feature.health.presentation.HealthViewModel
-
-// Replaced by the design system's spacing tokens when core/designsystem lands.
-private val ScreenPadding = 24.dp
-private val ItemSpacing = 16.dp
 
 @Composable
 internal fun HealthScreen(viewModel: HealthViewModel = hiltViewModel()) {
@@ -50,8 +48,8 @@ internal fun HealthContent(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
-                    .padding(ScreenPadding),
-            verticalArrangement = Arrangement.spacedBy(ItemSpacing, Alignment.CenterVertically),
+                    .padding(Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             when (state) {
@@ -92,21 +90,27 @@ private fun Message(
     )
 }
 
-@Preview(showBackground = true)
+@PreviewLightDark
 @Composable
-private fun CheckingPreview() = MaterialTheme { HealthContent(HealthUiState.Checking, onRetry = {}) }
+private fun CheckingPreview() = CarRentalTheme { HealthContent(HealthUiState.Checking, onRetry = {}) }
 
-@Preview(showBackground = true)
+@PreviewLightDark
 @Composable
-private fun WakingPreview() = MaterialTheme { HealthContent(HealthUiState.Waking, onRetry = {}) }
+private fun WakingPreview() = CarRentalTheme { HealthContent(HealthUiState.Waking, onRetry = {}) }
 
-@Preview(showBackground = true)
+@PreviewLightDark
 @Composable
-private fun ReadyPreview() = MaterialTheme { HealthContent(HealthUiState.Ready(ServerStatus.Up), onRetry = {}) }
+private fun ReadyPreview() = CarRentalTheme { HealthContent(HealthUiState.Ready(ServerStatus.Up), onRetry = {}) }
 
-@Preview(showBackground = true, fontScale = 2f)
+@PreviewLightDark
 @Composable
-private fun OfflineLargeTextPreview() =
-    MaterialTheme {
+private fun DegradedPreview() =
+    CarRentalTheme { HealthContent(HealthUiState.Ready(ServerStatus.Degraded), onRetry = {}) }
+
+@PreviewLightDark
+@Preview(fontScale = 2f)
+@Composable
+private fun OfflinePreview() =
+    CarRentalTheme {
         HealthContent(HealthUiState.Error(R.string.health_error_offline, canRetry = true), onRetry = {})
     }

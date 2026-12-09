@@ -126,10 +126,7 @@ class LayerRulesTest {
         val message = "make it internal; other features use this one through its Navigation file"
         val featureFiles =
             production.files.filter { file ->
-                file.packagee
-                    ?.name
-                    ?.split('.')
-                    ?.contains("feature") == true &&
+                file.inLayer("feature") &&
                     !file.path.endsWith("Navigation.kt")
             }
         featureFiles
@@ -151,7 +148,34 @@ class LayerRulesTest {
             .assertFalse(additionalMessage = message) { it.hasPublicOrDefaultModifier }
     }
 
+    // compose-screen: tokens only. Detekt's MagicNumber skips property
+    // declarations, so `private val Gap = 16.dp` would get past it. Comments
+    // and strings are cut first, so a KDoc that mentions 16.dp is fine.
+    // 0.dp, Color.Unspecified, and Color.Transparent mean "none", not a
+    // design value, so they pass.
+    @Test
+    fun `features draw with design tokens, not raw dp or colors`() {
+        production.files
+            .filter { it.inLayer("feature") }
+            .assertFalse(additionalMessage = "use the tokens and MaterialTheme from core/designsystem") {
+                RAW_DESIGN_VALUE.containsMatchIn(it.text.withoutCommentsOrStrings())
+            }
+    }
+
+    private fun String.withoutCommentsOrStrings(): String =
+        NOT_CODE.fold(this) { text, pattern -> pattern.replace(text, " ") }
+
     private companion object {
+        val RAW_DESIGN_VALUE =
+            Regex(
+                """\b(?!0(\.0+)?f?\.dp\b)\d[\d_]*(\.\d+)?f?\.(dp|sp)\b""" +
+                    """|\bDp\(|\bColor\(|\bColor\.(?!Unspecified\b|Transparent\b)\w""",
+            )
+        val RAW_STRING = Regex("\"\"\"[\\s\\S]*?\"\"\"")
+        val STRING = Regex(""""(\\.|[^"\\\n])*"""")
+        val BLOCK_COMMENT = Regex("""/\*[\s\S]*?\*/""")
+        val LINE_COMMENT = Regex("""//[^\n]*""")
+        val NOT_CODE = listOf(RAW_STRING, STRING, BLOCK_COMMENT, LINE_COMMENT)
         val LAYERS = listOf("ui", "presentation", "usecase", "domain", "data")
         val INFERRED_MUTABLE = Regex("""=\s*[Mm]utable\w*\(""")
 

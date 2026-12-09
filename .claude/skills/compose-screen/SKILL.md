@@ -48,11 +48,21 @@ content when a refresh fails; that's a snackbar, not an error screen.
 ## Tokens only
 
 Colors from `MaterialTheme.colorScheme`, type from `MaterialTheme.typography`,
-spacing and radii from the design system's token object. No `Color(0xFF…)`,
-no raw `16.dp` in a feature module. Detekt's `MagicNumber` flags them. When a
-token is missing, add it to `core/designsystem`, don't inline it.
+spacing and radii from the design system's token object. No `Color(…)`, no
+`Color.Red`, no raw `16.dp` or `14.sp` in a feature module. The Konsist rule
+"features draw with design tokens" fails the build on them (Detekt's
+`MagicNumber` misses `private val Gap = 16.dp`). `0.dp` and
+`Color.Transparent` pass. When a token is missing, add it to
+`core/designsystem`, don't inline it.
 
 Dark theme comes from the same tokens. Check both in previews.
+
+When you set a color scheme, set every role a stock component reads
+(containers, `surfaceDim`/`surfaceBright`, error and tertiary containers), or
+Material's baseline purple shows up. Then test contrast for text and outlines
+on every surface level, not only `surface`. A filled text field or card sits
+on `surfaceContainerHighest` and draws its focused label in `primary` and its
+error label in `error`, so a shade that passes on white can fail there.
 
 ## Accessibility
 
