@@ -24,3 +24,10 @@ inline fun <T, E, R> Result<T, E>.map(transform: (T) -> R): Result<R, E> =
         is Result.Success -> Result.Success(transform(value))
         is Result.Failure -> this
     }
+
+/** Runs [next] with the value of a [Result.Success]; a failure stops the chain. */
+inline fun <T, E, R> Result<T, E>.andThen(next: (T) -> Result<R, E>): Result<R, E> =
+    when (this) {
+        is Result.Success -> next(value)
+        is Result.Failure -> this
+    }
