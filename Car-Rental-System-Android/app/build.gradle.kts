@@ -34,10 +34,13 @@ dependencies {
     // Resolved here as okhttp-android (an AAR with its own R8 rules), not the
     // okhttp-jvm the module itself builds against, so lock and verify it here.
     implementation(project(":core:network"))
+    implementation(project(":feature:auth"))
     implementation(project(":feature:health"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.hilt.lifecycle.viewmodel.compose)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)

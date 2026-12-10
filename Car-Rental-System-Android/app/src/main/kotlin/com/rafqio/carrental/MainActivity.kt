@@ -5,7 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.rafqio.carrental.core.designsystem.CarRentalTheme
-import com.rafqio.carrental.feature.health.HealthEntry
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -15,7 +14,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             CarRentalTheme {
-                HealthEntry()
+                AppRoot()
             }
         }
     }

@@ -1,8 +1,14 @@
 package com.rafqio.carrental.feature.health
 
-import androidx.compose.runtime.Composable
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.compose.composable
 import com.rafqio.carrental.feature.health.ui.HealthScreen
+import kotlinx.serialization.Serializable
 
-/** The feature's one public entry: the server status screen. */
-@Composable
-fun HealthEntry() = HealthScreen()
+/** The server status screen, the home screen until the car list exists. */
+fun NavGraphBuilder.healthScreen() {
+    composable<HealthRoute> { HealthScreen() }
+}
+
+@Serializable
+data object HealthRoute

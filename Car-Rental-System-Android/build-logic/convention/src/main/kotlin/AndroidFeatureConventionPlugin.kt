@@ -25,6 +25,7 @@ class AndroidFeatureConventionPlugin : Plugin<Project> {
                     "androidx-lifecycle-runtime-compose",
                     "androidx-lifecycle-viewmodel-compose",
                     "androidx-hilt-lifecycle-viewmodel-compose",
+                    "androidx-navigation-compose",
                 ).forEach { add("implementation", libs.findLibrary(it).get()) }
 
                 add("testImplementation", libs.findLibrary("kotlinx-coroutines-test").get())
