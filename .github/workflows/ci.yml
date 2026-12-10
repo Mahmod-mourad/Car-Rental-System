@@ -150,8 +150,12 @@ jobs:
           exit "$missing"
 
       # The same task list as the lock-writing command in build.gradle.kts.
-      - name: Static checks, layer rules, unit tests, debug build
-        run: ./gradlew --continue detekt ktlintCheck :konsist-test:test test assembleDebug
+      # roborazzi.test.verify makes the unit tests also compare every screen
+      # state with the PNGs in src/test/screenshots, in the same run. A
+      # deliberate change is re-recorded locally (recordRoborazziDebug) and
+      # committed with the code; the diff images land in the reports below.
+      - name: Static checks, layer rules, unit tests and screenshots, debug build
+        run: ./gradlew --continue detekt ktlintCheck :konsist-test:test test assembleDebug -Proborazzi.test.verify=true
 
       # Lint, and the release build with R8: most "works in debug, crashes in
       # release" bugs only show up in a minified build. Runs even when the
@@ -168,7 +172,9 @@ jobs:
         if: failure()
         with:
           name: android-reports
-          path: Car-Rental-System-Android/**/build/reports/
+          path: |
+            Car-Rental-System-Android/**/build/reports/
+            Car-Rental-System-Android/**/build/outputs/roborazzi/
           retention-days: 7
 
   docker:

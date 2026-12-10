@@ -6,7 +6,7 @@ import org.gradle.kotlin.dsl.project
 /**
  * A feature module (feature/<name>): the Android library base, plus Hilt,
  * kotlinx.serialization, the core modules every feature uses, and the
- * ViewModel and test libraries.
+ * ViewModel and test libraries, and screenshot tests for its screens.
  */
 class AndroidFeatureConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
@@ -14,6 +14,7 @@ class AndroidFeatureConventionPlugin : Plugin<Project> {
             pluginManager.apply("carrental.android.library")
             pluginManager.apply("org.jetbrains.kotlin.plugin.serialization")
             pluginManager.apply("carrental.hilt")
+            configureScreenshotTests()
 
             dependencies {
                 add("implementation", project(":core:common"))

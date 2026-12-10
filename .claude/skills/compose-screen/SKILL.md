@@ -95,6 +95,23 @@ those same states as screenshot tests; CI's `verifyRoborazziDebug` fails on any
 unintended change. Re-record on purpose with `recordRoborazziDebug` and say so
 in the PR.
 
+What breaks screenshot tests, learned the hard way:
+- **A spinner hangs the test.** An infinite animation never lets the screen go
+  idle. Use `createComposeRule()`, set `mainClock.autoAdvance = false`, then
+  `advanceTimeBy` a fixed step before capturing, so the frame is the same
+  every run. Give the test task a timeout so a hang fails instead.
+- **A blank render passes.** A blank image matches a blank reference. Assert
+  the state's message is displayed before capturing.
+- **Shoot 200% text** for the state with the longest copy, not only one.
+- **`ui-test-manifest` is `testImplementation`.** As `debugImplementation` it
+  puts an exported empty activity in the app's debug APK.
+- **Robolectric's Android jar comes through Gradle,** into a folder passed as
+  `robolectric.dependency.dir`, so it is locked and checksummed instead of
+  downloaded at test time. That folder's path must not contain a space.
+- **References recorded on a Mac may differ on Linux CI.** Prove one CI run
+  passes before trusting them; record on Linux if not. Don't loosen the
+  threshold to make it pass.
+
 ## Before calling it done
 
 Run the app on the emulator, open the screen, and look at it: light, dark,
