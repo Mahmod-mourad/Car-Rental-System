@@ -11,7 +11,7 @@ import org.gradle.kotlin.dsl.project
 class AndroidFeatureConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         with(target) {
-            pluginManager.apply("carrental.android.library")
+            pluginManager.apply("carrental.android.compose")
             pluginManager.apply("org.jetbrains.kotlin.plugin.serialization")
             pluginManager.apply("carrental.hilt")
             configureScreenshotTests()

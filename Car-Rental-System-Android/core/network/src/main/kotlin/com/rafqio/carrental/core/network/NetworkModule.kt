@@ -28,7 +28,7 @@ data class ApiConfig(
 object NetworkModule {
     @Provides
     @Singleton
-    fun okHttpClient(): OkHttpClient = createOkHttpClient()
+    fun okHttpClient(auth: AuthInterceptor): OkHttpClient = createOkHttpClient(auth)
 
     @Provides
     @Singleton

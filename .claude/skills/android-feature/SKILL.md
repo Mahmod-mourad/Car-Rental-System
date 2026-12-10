@@ -81,6 +81,13 @@ destination and the `NavGraphBuilder.xScreen()` extension go in
 *Done when* a Compose test drives the error and empty states, and Roborazzi
 has recorded all four.
 
+**A test that checks something did NOT happen.** `advanceUntilIdle()` never
+runs work in `backgroundScope`, and a real DataStore or Room writes on its own
+IO thread. So a test that a launched write *didn't* happen passes either way.
+Put the class under test in the test's own scope (`this` inside `runTest`),
+give it a fake store that runs on the test scheduler, and break the code once
+to watch the test fail.
+
 ## Never
 
 - Skip a layer "for one read." A ViewModel calling a repository skips the use

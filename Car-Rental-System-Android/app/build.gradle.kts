@@ -29,9 +29,10 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:datastore"))
+    implementation(project(":core:designsystem"))
     // Resolved here as okhttp-android (an AAR with its own R8 rules), not the
     // okhttp-jvm the module itself builds against, so lock and verify it here.
-    implementation(project(":core:designsystem"))
     implementation(project(":core:network"))
     implementation(project(":feature:health"))
     implementation(libs.androidx.core.ktx)

@@ -36,6 +36,10 @@ gradlePlugin {
             id = "carrental.android.library"
             implementationClass = "AndroidLibraryConventionPlugin"
         }
+        register("androidCompose") {
+            id = "carrental.android.compose"
+            implementationClass = "AndroidComposeConventionPlugin"
+        }
         register("androidFeature") {
             id = "carrental.android.feature"
             implementationClass = "AndroidFeatureConventionPlugin"
