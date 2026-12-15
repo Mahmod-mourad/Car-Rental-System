@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { QueryFailedError, Repository } from 'typeorm';
 import { Review } from '../database/entities/review.entity';
 import { Booking, BookingStatus } from '../database/entities/booking.entity';
 import { User } from '../database/entities/user.entity';
@@ -27,10 +27,22 @@ export class ReviewsService {
     private vehiclesRepository: Repository<Vehicle>,
   ) {}
 
+  /**
+   * Public display name: first name and last initial ("Nour H."). The review list
+   * is readable without signing in, so it must never fall back to the email
+   * address, which is what this used to do when a user had no profile.
+   */
+  private displayName(review: Review): string {
+    const first = review.user?.profile?.first_name?.trim();
+    const last = review.user?.profile?.last_name?.trim();
+    if (!first) {
+      return 'Customer';
+    }
+    return last ? `${first} ${last.charAt(0).toUpperCase()}.` : first;
+  }
+
   private mapToDto(review: Review): ReviewDto {
-    const userName = review.user?.profile
-      ? `${review.user.profile.first_name || ''} ${review.user.profile.last_name || ''}`.trim()
-      : review.user?.email || 'Unknown User';
+    const userName = this.displayName(review);
 
     const vehicleName = review.vehicle
       ? `${review.vehicle.make || ''} ${review.vehicle.model || ''}`.trim()
@@ -58,13 +70,7 @@ export class ReviewsService {
     // Check if the booking exists and is completed
     const booking = await this.bookingsRepository.findOne({
       where: { id: createReviewDto.booking_id },
-      relations: [
-        'user',
-        'user.profile',
-        'vehicle',
-        'vehicle.owner',
-        'vehicle.owner.profile',
-      ],
+      relations: ['user', 'vehicle'],
     });
 
     if (!booking) {
@@ -100,27 +106,39 @@ export class ReviewsService {
       created_at: new Date(),
     });
 
-    const savedReview = await this.reviewsRepository.save(review);
+    let savedReview: Review;
+    try {
+      savedReview = await this.reviewsRepository.save(review);
+    } catch (error) {
+      // reviews.booking_id is UNIQUE. Two simultaneous requests can both pass the
+      // lookup above; the constraint decides, and the loser gets the same answer.
+      if (
+        error instanceof QueryFailedError &&
+        ((error as { code?: string }).code ?? '') === '23505'
+      ) {
+        throw new BadRequestException('You have already reviewed this booking');
+      }
+      throw error;
+    }
 
     // Update vehicle's average rating and review count
     await this.updateVehicleRating(booking.vehicle.id);
 
-    return this.mapToDto(savedReview);
+    // Re-read so the response carries the reviewer's public name and the vehicle.
+    return this.findOne(savedReview.id);
   }
 
-  async findAll(vehicleId?: string, userId?: string): Promise<ReviewDto[]> {
+  async findAll(vehicleId?: string): Promise<ReviewDto[]> {
     const query = this.reviewsRepository
       .createQueryBuilder('review')
       .leftJoinAndSelect('review.user', 'user')
+      .leftJoinAndSelect('user.profile', 'profile')
       .leftJoinAndSelect('review.vehicle', 'vehicle')
-      .orderBy('review.created_at', 'DESC');
+      .orderBy('review.created_at', 'DESC')
+      .take(100);
 
     if (vehicleId) {
       query.andWhere('review.vehicle_id = :vehicleId', { vehicleId });
-    }
-
-    if (userId) {
-      query.andWhere('review.user_id = :userId', { userId });
     }
 
     const reviews = await query.getMany();
@@ -130,7 +148,7 @@ export class ReviewsService {
   async findOne(id: string): Promise<ReviewDto> {
     const review = await this.reviewsRepository.findOne({
       where: { id },
-      relations: ['user', 'vehicle'],
+      relations: ['user', 'user.profile', 'vehicle'],
     });
 
     if (!review) {
@@ -144,26 +162,26 @@ export class ReviewsService {
     id: string,
     updateReviewDto: UpdateReviewDto,
     userId: string,
-    isAdmin = false,
   ): Promise<ReviewDto> {
     const review = await this.reviewsRepository.findOne({
       where: { id },
-      relations: ['user', 'vehicle'],
+      relations: ['user', 'user.profile', 'vehicle'],
     });
 
     if (!review) {
       throw new NotFoundException(`Review with ID ${id} not found`);
     }
 
-    // Check if the user is the owner of the review or an admin
-    if (review.user_id !== userId && !isAdmin) {
+    // Only the author edits a review. An admin moderates by deleting, never by
+    // rewriting what a customer said.
+    if (review.user_id !== userId) {
       throw new ForbiddenException(
         'You are not authorized to update this review',
       );
     }
 
     // Only allow updating rating and comment
-    if (updateReviewDto.rating) {
+    if (updateReviewDto.rating !== undefined) {
       review.rating = updateReviewDto.rating;
     }
 
@@ -175,7 +193,7 @@ export class ReviewsService {
     const updatedReview = await this.reviewsRepository.save(review);
 
     // Update vehicle's average rating if rating was changed
-    if (updateReviewDto.rating) {
+    if (updateReviewDto.rating !== undefined) {
       await this.updateVehicleRating(review.vehicle_id);
     }
 
@@ -210,18 +228,19 @@ export class ReviewsService {
     reviewId: string,
     response: { comment: string },
     userId: string,
+    isAdmin = false,
   ): Promise<ReviewDto> {
     const review = await this.reviewsRepository.findOne({
       where: { id: reviewId },
-      relations: ['vehicle', 'vehicle.owner', 'user'],
+      relations: ['vehicle', 'user', 'user.profile'],
     });
 
     if (!review) {
       throw new NotFoundException(`Review with ID ${reviewId} not found`);
     }
 
-    // Check if the user is the owner of the vehicle
-    if (review.vehicle.owner.id !== userId) {
+    // The vehicle's owner replies; an admin may too.
+    if (review.vehicle.owner_id !== userId && !isAdmin) {
       throw new ForbiddenException(
         'Only the vehicle owner can respond to reviews',
       );
@@ -244,12 +263,12 @@ export class ReviewsService {
       .select('AVG(review.rating)', 'average')
       .addSelect('COUNT(review.id)', 'count')
       .where('review.vehicle_id = :vehicleId', { vehicleId })
-      .getRawOne();
+      .getRawOne<{ average: string | null; count: string }>();
 
     // Update the vehicle
     await this.vehiclesRepository.update(vehicleId, {
-      average_rating: parseFloat(result.average) || 0,
-      review_count: parseInt(result.count, 10) || 0,
+      average_rating: parseFloat(result?.average ?? '0') || 0,
+      review_count: parseInt(result?.count ?? '0', 10) || 0,
     });
   }
 }

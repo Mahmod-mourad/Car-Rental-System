@@ -1,148 +1,145 @@
+import type { AuthenticatedRequest } from '../common/types/authenticated-request';
 import {
-  Controller,
-  Get,
-  Post,
   Body,
-  Patch,
-  Param,
+  Controller,
   Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
   Query,
-  UseGuards,
-  Request,
+  Req,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { RolesGuard } from '../auth/guards/roles.guard';
+import { Public } from '../auth/decorators/public.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../database/entities/user.entity';
 import { ReviewsService } from './reviews.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
+import { ReplyReviewDto } from './dto/reply-review.dto';
 import { ReviewDto } from './dto/review-response.dto';
 
-@ApiTags('reviews')
+/**
+ * Authentication and roles come from the global guards. Reading is public;
+ * everything that writes needs a token and a role, and the service then checks
+ * ownership.
+ */
+@ApiTags('Reviews')
 @Controller('reviews')
-@UseGuards(JwtAuthGuard, RolesGuard)
-@ApiBearerAuth()
+@ApiBearerAuth('JWT-auth')
 export class ReviewsController {
   constructor(private readonly reviewsService: ReviewsService) {}
 
   @Post()
   @Roles(UserRole.CUSTOMER)
-  @ApiOperation({ summary: 'Create a new review' })
-  @ApiResponse({
-    status: 201,
-    description: 'The review has been successfully created.',
-    type: ReviewDto,
+  @ApiOperation({
+    summary:
+      'Review a vehicle you rented. Needs one of your own completed bookings; one review per booking.',
   })
+  @ApiResponse({ status: 201, type: ReviewDto })
   @ApiResponse({
     status: 400,
-    description: 'Invalid input or review already exists for this booking.',
+    description: 'Booking not completed, or already reviewed.',
   })
-  @ApiResponse({ status: 403, description: 'Forbidden.' })
+  @ApiResponse({
+    status: 403,
+    description: 'Not your booking, or not a customer.',
+  })
   @ApiResponse({ status: 404, description: 'Booking not found.' })
   create(
     @Body() createReviewDto: CreateReviewDto,
-    @Request() req,
+    @Req() req: AuthenticatedRequest,
   ): Promise<ReviewDto> {
     return this.reviewsService.create(createReviewDto, req.user.userId);
   }
 
   @Get()
+  @Public()
   @ApiOperation({
-    summary: 'Get all reviews (optionally filtered by vehicle or user)',
+    summary: 'List reviews (public), newest first, optionally for one vehicle',
   })
-  @ApiResponse({
-    status: 200,
-    description: 'Return all reviews.',
-    type: [ReviewDto],
-  })
-  async findAll(
-    @Query('vehicleId') vehicleId?: string,
-    @Query('userId') userId?: string,
-    @Request() req?,
+  @ApiQuery({ name: 'vehicleId', required: false })
+  @ApiResponse({ status: 200, type: [ReviewDto] })
+  findAll(
+    @Query('vehicleId', new ParseUUIDPipe({ optional: true }))
+    vehicleId?: string,
   ): Promise<ReviewDto[]> {
-    // If userId is not provided and user is not admin, show only their reviews
-    const effectiveUserId =
-      userId ||
-      (req?.user?.role === UserRole.ADMIN ? undefined : req?.user?.userId);
-    return this.reviewsService.findAll(vehicleId, effectiveUserId);
+    return this.reviewsService.findAll(vehicleId);
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Get a review by ID' })
-  @ApiResponse({
-    status: 200,
-    description: 'Return the review.',
-    type: ReviewDto,
-  })
+  @Public()
+  @ApiOperation({ summary: 'Get one review (public)' })
+  @ApiResponse({ status: 200, type: ReviewDto })
   @ApiResponse({ status: 404, description: 'Review not found.' })
-  findOne(@Param('id') id: string): Promise<ReviewDto> {
+  findOne(@Param('id', ParseUUIDPipe) id: string): Promise<ReviewDto> {
     return this.reviewsService.findOne(id);
   }
 
   @Patch(':id')
-  @Roles(UserRole.CUSTOMER, UserRole.ADMIN)
-  @ApiOperation({ summary: 'Update a review' })
-  @ApiResponse({
-    status: 200,
-    description: 'The review has been successfully updated.',
-    type: ReviewDto,
-  })
-  @ApiResponse({ status: 400, description: 'Invalid input.' })
-  @ApiResponse({ status: 403, description: 'Forbidden.' })
+  @Roles(UserRole.CUSTOMER)
+  @ApiOperation({ summary: 'Edit your own review (rating and comment)' })
+  @ApiResponse({ status: 200, type: ReviewDto })
+  @ApiResponse({ status: 403, description: 'Not your review.' })
   @ApiResponse({ status: 404, description: 'Review not found.' })
   update(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() updateReviewDto: UpdateReviewDto,
-    @Request() req,
+    @Req() req: AuthenticatedRequest,
   ): Promise<ReviewDto> {
-    const isAdmin = req.user.role === UserRole.ADMIN;
-    return this.reviewsService.update(
-      id,
-      updateReviewDto,
-      req.user.userId,
-      isAdmin,
-    );
+    return this.reviewsService.update(id, updateReviewDto, req.user.userId);
   }
 
   @Delete(':id')
   @Roles(UserRole.CUSTOMER, UserRole.ADMIN)
-  @ApiOperation({ summary: 'Delete a review' })
-  @ApiResponse({
-    status: 200,
-    description: 'The review has been successfully deleted.',
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Delete your own review. Admins can delete any (moderation).',
   })
-  @ApiResponse({ status: 403, description: 'Forbidden.' })
+  @ApiResponse({ status: 204 })
+  @ApiResponse({ status: 403, description: 'Not your review.' })
   @ApiResponse({ status: 404, description: 'Review not found.' })
-  remove(@Param('id') id: string, @Request() req): Promise<void> {
-    const isAdmin = req.user.role === UserRole.ADMIN;
-    return this.reviewsService.remove(id, req.user.userId, isAdmin);
+  remove(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: AuthenticatedRequest,
+  ): Promise<void> {
+    return this.reviewsService.remove(
+      id,
+      req.user.userId,
+      req.user.role === UserRole.ADMIN,
+    );
   }
 
   @Post(':id/response')
-  @Roles(UserRole.OWNER, UserRole.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @Roles(UserRole.AGENT, UserRole.OWNER, UserRole.ADMIN)
   @ApiOperation({
-    summary: 'Add or update a response to a review (vehicle owner only)',
+    summary:
+      "Reply to a review of your vehicle (the vehicle's owner, or an admin)",
   })
-  @ApiResponse({
-    status: 200,
-    description: 'The response has been added/updated.',
-    type: ReviewDto,
-  })
-  @ApiResponse({ status: 400, description: 'Invalid input.' })
-  @ApiResponse({ status: 403, description: 'Forbidden.' })
+  @ApiResponse({ status: 200, type: ReviewDto })
+  @ApiResponse({ status: 403, description: 'Not the vehicle owner.' })
   @ApiResponse({ status: 404, description: 'Review not found.' })
   addResponse(
-    @Param('id') id: string,
-    @Body('comment') comment: string,
-    @Request() req,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReplyReviewDto,
+    @Req() req: AuthenticatedRequest,
   ): Promise<ReviewDto> {
-    return this.reviewsService.addResponse(id, { comment }, req.user.userId);
+    return this.reviewsService.addResponse(
+      id,
+      { comment: dto.comment },
+      req.user.userId,
+      req.user.role === UserRole.ADMIN,
+    );
   }
 }
