@@ -51,6 +51,11 @@ jobs:
 
       - run: npm ci
 
+      # Blocking: no high or critical advisories remain in production dependencies.
+      # (Three moderate ones remain, via typeorm, and need a major upgrade.)
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Lint
         run: npm run lint:ci
 
@@ -90,6 +95,13 @@ jobs:
           cache-dependency-path: Car-Rental-System-Frontend/package-lock.json
 
       - run: npm ci
+
+      # Not blocking yet: next (via postcss) and zod have high advisories fixed only
+      # in major versions (next 16, zod 4). Remove continue-on-error after those
+      # upgrades so new high or critical advisories fail the build.
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
 
       # Separate from the build so a type error is reported as a type error.
       - name: Typecheck
