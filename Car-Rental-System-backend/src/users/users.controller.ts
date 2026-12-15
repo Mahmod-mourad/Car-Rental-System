@@ -6,6 +6,9 @@ import {
   Patch,
   Param,
   Delete,
+  ForbiddenException,
+  ParseUUIDPipe,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { UsersService } from './users.service';
@@ -20,6 +23,7 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../database/entities/user.entity';
+import type { AuthenticatedRequest } from '../common/types/authenticated-request';
 
 @ApiTags('Users')
 @Controller('users')
@@ -45,16 +49,30 @@ export class UsersController {
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Get user by ID' })
+  @ApiOperation({ summary: 'Get user by ID (Admin, or the user themselves)' })
   @ApiResponse({ status: 200, description: 'Return user by ID' })
-  findOne(@Param('id') id: string) {
+  @ApiResponse({ status: 403, description: 'Not your account' })
+  findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    if (req.user.role !== UserRole.ADMIN && req.user.userId !== id) {
+      throw new ForbiddenException('You can only view your own account');
+    }
     return this.usersService.findOne(id);
   }
 
+  // Admin only. A user editing their own profile goes through PATCH
+  // /auth/profile, which can never touch the role: letting this route accept a
+  // self-edit would let any customer promote themselves to admin.
   @Patch(':id')
-  @ApiOperation({ summary: 'Update user' })
+  @Roles(UserRole.ADMIN)
+  @ApiOperation({ summary: 'Update user email or role (Admin only)' })
   @ApiResponse({ status: 200, description: 'User updated successfully' })
-  update(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() updateUserDto: UpdateUserDto,
+  ) {
     return this.usersService.update(id, updateUserDto);
   }
 
@@ -62,7 +80,7 @@ export class UsersController {
   @Roles(UserRole.ADMIN)
   @ApiOperation({ summary: 'Delete user (Admin only)' })
   @ApiResponse({ status: 200, description: 'User deleted successfully' })
-  remove(@Param('id') id: string) {
+  remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.usersService.remove(id);
   }
 }

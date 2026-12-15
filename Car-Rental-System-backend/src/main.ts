@@ -7,19 +7,9 @@ import * as dotenv from 'dotenv';
 
 dotenv.config();
 
-const DEFAULT_JWT_SECRET = 'change-me-generate-with-openssl-rand-base64-32';
-
 async function bootstrap() {
-  // Refuse to boot in production with the placeholder secret from .env.example.
-  if (
-    process.env.NODE_ENV === 'production' &&
-    (!process.env.JWT_SECRET || process.env.JWT_SECRET === DEFAULT_JWT_SECRET)
-  ) {
-    throw new Error(
-      'JWT_SECRET is unset or still the example value. Generate one with: openssl rand -base64 32',
-    );
-  }
-
+  // JWT_SECRET is validated while the config loads (config/configuration.ts), so a
+  // missing or weak secret stops the process before it listens, in every environment.
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   // CORS. A wildcard origin is not valid alongside credentials — browsers reject it —
