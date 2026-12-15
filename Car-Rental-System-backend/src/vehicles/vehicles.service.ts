@@ -103,7 +103,6 @@ export class VehiclesService {
 
     const query = this.vehiclesRepository
       .createQueryBuilder('vehicle')
-      .leftJoinAndSelect('vehicle.owner', 'owner')
       .leftJoinAndSelect('vehicle.reviews', 'reviews')
       .where('1=1');
 
@@ -215,10 +214,16 @@ export class VehiclesService {
     };
   }
 
+  /**
+   * Public vehicle reads never load the owner user. That row carries the owner's
+   * email, role and login times, and these endpoints need no authentication.
+   * `owner_id` is a plain column on the vehicle, so ownership checks do not need
+   * the relation either.
+   */
   async findOne(id: string): Promise<Vehicle> {
     const vehicle = await this.vehiclesRepository.findOne({
       where: { id },
-      relations: ['owner', 'reviews'],
+      relations: ['reviews'],
     });
 
     if (!vehicle) {
@@ -294,7 +299,7 @@ export class VehiclesService {
         is_featured: true,
         available: true,
       },
-      relations: ['reviews', 'owner'],
+      relations: ['reviews'],
       order: {
         average_rating: 'DESC',
         created_at: 'DESC',
@@ -311,7 +316,7 @@ export class VehiclesService {
         available: true,
         created_at: MoreThanOrEqual(oneMonthAgo),
       },
-      relations: ['reviews', 'owner'],
+      relations: ['reviews'],
       order: {
         created_at: 'DESC' as const,
       },
@@ -332,7 +337,6 @@ export class VehiclesService {
     const similarVehicles = await this.vehiclesRepository
       .createQueryBuilder('vehicle')
       .leftJoinAndSelect('vehicle.reviews', 'reviews')
-      .leftJoinAndSelect('vehicle.owner', 'owner')
       .where('vehicle.id != :vehicleId', { vehicleId })
       .andWhere('vehicle.available = :available', { available: true })
       // Brackets keeps the OR grouped so it reads (type = X OR make = Y) AND the
@@ -397,7 +401,7 @@ export class VehiclesService {
     const vehicle = await this.findOne(id);
 
     // Check if the user is the owner or an admin
-    if (vehicle.owner.id !== userId) {
+    if (vehicle.owner_id !== userId) {
       const user = await this.usersRepository.findOne({
         where: { id: userId },
       });
