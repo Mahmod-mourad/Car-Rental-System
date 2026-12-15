@@ -31,14 +31,20 @@ services:
       DATABASE_NAME: car_rental
       JWT_SECRET: local-development-only-change-for-anything-real
       JWT_EXPIRES_IN: 1d
+      # Demo accounts and sample vehicles are opt-in: SEED=true docker compose up
+      SEED: ${SEED:-false}
     ports:
       - "3001:3001"
     depends_on:
       postgres:
         condition: service_healthy
     # Migrations run before the API starts, so a fresh volume comes up with the
-    # right schema without a manual step.
-    command: sh -c "npm run migration:run && npm run seed && node dist/main"
+    # right schema without a manual step. The seed (which creates accounts with a
+    # published password) only runs when SEED=true.
+    command: >
+      sh -c 'npm run migration:run:prod &&
+      if [ "$$SEED" = "true" ]; then npm run seed:prod; fi &&
+      node dist/main'
 
   web:
     build:

@@ -14,19 +14,20 @@ WORKDIR /app
 ENV NODE_ENV=production
 
 COPY package*.json ./
-# The migration and seed scripts run through ts-node against the TypeScript
-# sources, so the dev dependencies stay in the runtime image.
-RUN npm ci && npm cache clean --force
+# Production dependencies only. Migrations and the optional seed run from the
+# compiled JavaScript in dist/ (npm run migration:run:prod, seed:prod), so
+# neither ts-node nor the TypeScript sources are needed at runtime.
+RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=build /app/dist ./dist
-# The whole source tree, not a hand-picked list of folders. Migrations and the
-# seed import entities, config and shared types, and cherry-picking directories
-# breaks the moment one of them imports something new.
-COPY --from=build /app/src ./src
-COPY tsconfig.json ./
-
 # Run as the image's non-root user rather than root.
 USER node
 
 EXPOSE 3001
+
+# /health is public and does not touch the database, so this reports whether the
+# process is serving requests. busybox wget ships with the alpine base image.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+  CMD wget -qO- "http://127.0.0.1:${PORT:-3001}/health" || exit 1
+
 CMD ["node", "dist/main"]
