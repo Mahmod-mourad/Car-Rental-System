@@ -6,7 +6,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, QueryFailedError } from 'typeorm';
 
 import { BookingsService } from './bookings.service';
 import {
@@ -36,6 +36,7 @@ describe('BookingsService.create', () => {
   let conflictToReturn: Partial<Booking> | null;
   let vehicleToReturn: Partial<Vehicle> | null;
   let lockUsed: unknown;
+  let saveError: Error | undefined;
   let notificationsCreated: {
     input: Record<string, unknown>;
     manager: unknown;
@@ -45,6 +46,7 @@ describe('BookingsService.create', () => {
     savedBooking = undefined;
     conflictToReturn = null;
     lockUsed = undefined;
+    saveError = undefined;
     notificationsCreated = [];
     vehicleToReturn = {
       id: VEHICLE_ID,
@@ -68,6 +70,7 @@ describe('BookingsService.create', () => {
       createQueryBuilder: jest.fn(() => queryBuilder),
       create: jest.fn((_entity: unknown, data: Partial<Booking>) => data),
       save: jest.fn(async (_entity: unknown, data: Partial<Booking>) => {
+        if (saveError) throw saveError;
         savedBooking = data;
         return { ...data, id: 'booking-1' };
       }),
@@ -112,6 +115,51 @@ describe('BookingsService.create', () => {
     }).compile();
 
     service = module.get<BookingsService>(BookingsService);
+  });
+
+  describe('database overlap constraint', () => {
+    const request = () => ({
+      vehicle_id: VEHICLE_ID,
+      start_date: daysFromNow(2),
+      end_date: daysFromNow(4),
+    });
+
+    it('reports an exclusion violation as the same ConflictException as the app-level check', async () => {
+      // What node-postgres surfaces when bookings_no_overlap rejects an insert.
+      saveError = Object.assign(
+        new QueryFailedError(
+          'INSERT',
+          [],
+          new Error(
+            'conflicting key value violates exclusion constraint "bookings_no_overlap"',
+          ),
+        ),
+        {
+          code: '23P01',
+          constraint: 'bookings_no_overlap',
+        },
+      );
+
+      const attempt = service.create(request(), USER_ID);
+
+      await expect(attempt).rejects.toBeInstanceOf(ConflictException);
+      await expect(attempt).rejects.toThrow(
+        'The vehicle is already booked for the selected dates',
+      );
+    });
+
+    it('does not disguise other database errors as conflicts', async () => {
+      saveError = Object.assign(
+        new QueryFailedError('INSERT', [], new Error('boom')),
+        {
+          code: '23503',
+        },
+      );
+
+      await expect(service.create(request(), USER_ID)).rejects.toBeInstanceOf(
+        QueryFailedError,
+      );
+    });
   });
 
   describe('pricing', () => {
