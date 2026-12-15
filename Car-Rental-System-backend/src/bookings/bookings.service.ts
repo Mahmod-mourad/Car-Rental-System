@@ -6,7 +6,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, Not, QueryFailedError, Repository } from 'typeorm';
 import {
   Booking,
   BookingStatus,
@@ -18,6 +18,21 @@ import { CreateBookingDto } from './dto/create-booking.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../database/entities/notification.entity';
 import { UpdateBookingDto } from './dto/update-booking.dto';
+
+const OVERLAP_MESSAGE = 'The vehicle is already booked for the selected dates';
+
+/** Postgres SQLSTATE for exclusion_violation, raised by bookings_no_overlap. */
+const EXCLUSION_VIOLATION = '23P01';
+
+function isOverlapViolation(error: unknown): boolean {
+  if (!(error instanceof QueryFailedError)) {
+    return false;
+  }
+  const code =
+    (error as { code?: string }).code ??
+    (error.driverError as { code?: string } | undefined)?.code;
+  return code === EXCLUSION_VIOLATION;
+}
 
 export interface BookingSearchOptions {
   userId?: string;
@@ -94,84 +109,92 @@ export class BookingsService {
     // two requests for the same vehicle are serialised: without the lock both could
     // pass the overlap check before either had inserted its booking, and the vehicle
     // would end up double-booked.
-    return this.dataSource.transaction(async (manager) => {
-      const vehicle = await manager.findOne(Vehicle, {
-        where: { id: vehicle_id },
-        lock: { mode: 'pessimistic_write' },
-      });
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const vehicle = await manager.findOne(Vehicle, {
+          where: { id: vehicle_id },
+          lock: { mode: 'pessimistic_write' },
+        });
 
-      if (!vehicle) {
-        throw new NotFoundException('Vehicle not found');
-      }
+        if (!vehicle) {
+          throw new NotFoundException('Vehicle not found');
+        }
 
-      if (!vehicle.available) {
-        throw new BadRequestException('Vehicle is not available for booking');
-      }
+        if (!vehicle.available) {
+          throw new BadRequestException('Vehicle is not available for booking');
+        }
 
-      const conflict = await manager
-        .createQueryBuilder(Booking, 'booking')
-        .where('booking.vehicle_id = :vehicleId', { vehicleId: vehicle_id })
-        .andWhere('booking.status != :cancelled', {
-          cancelled: BookingStatus.CANCELLED,
-        })
-        // Two ranges overlap when each one starts before the other ends. Treating the
-        // return day as occupied means a same-day handover counts as a conflict.
-        .andWhere(
-          'booking.start_date <= :endDate AND booking.end_date >= :startDate',
+        const conflict = await manager
+          .createQueryBuilder(Booking, 'booking')
+          .where('booking.vehicle_id = :vehicleId', { vehicleId: vehicle_id })
+          .andWhere('booking.status != :cancelled', {
+            cancelled: BookingStatus.CANCELLED,
+          })
+          // Two ranges overlap when each one starts before the other ends. Treating the
+          // return day as occupied means a same-day handover counts as a conflict.
+          .andWhere(
+            'booking.start_date <= :endDate AND booking.end_date >= :startDate',
+            {
+              startDate,
+              endDate,
+            },
+          )
+          .getOne();
+
+        if (conflict) {
+          throw new ConflictException(OVERLAP_MESSAGE);
+        }
+
+        // The client does not get to name its own price. The total is derived from the
+        // vehicle's stored daily rate, so a tampered request cannot rent a car for zero.
+        const days = this.rentalDays(startDate, endDate);
+        const totalPrice = Number(vehicle.price_per_day) * days;
+
+        const booking = manager.create(Booking, {
+          start_date: startDate,
+          end_date: endDate,
+          total_price: totalPrice,
+          notes: notes ?? null,
+          pickup_location: pickup_location ?? null,
+          return_location: return_location ?? null,
+          driver_license: driver_license ?? null,
+          status: BookingStatus.PENDING,
+          payment_status: BookingPaymentStatus.PENDING,
+          user_id: userId,
+          vehicle_id: vehicle_id,
+          created_at: new Date(),
+          updated_at: new Date(),
+        });
+
+        const saved = await manager.save(Booking, booking);
+
+        // Written inside the same transaction: a booking that rolls back must not
+        // leave a notification behind saying it succeeded.
+        await this.notificationsService.create(
           {
-            startDate,
-            endDate,
+            userId: userId,
+            type: NotificationType.BOOKING_CREATED,
+            title: 'Booking requested',
+            body: `Your booking for the ${vehicle.make} ${vehicle.model} from ${start_date} to ${end_date} is awaiting confirmation.`,
+            referenceId: saved.id,
           },
-        )
-        .getOne();
-
-      if (conflict) {
-        throw new ConflictException(
-          'The vehicle is already booked for the selected dates',
+          manager,
         );
+
+        return manager.findOneOrFail(Booking, {
+          where: { id: saved.id },
+          relations: ['user', 'vehicle'],
+        });
+      });
+    } catch (error) {
+      // The row lock and the check above make this unreachable for two requests
+      // through this method. It is the database refusing a write that got past
+      // them, and the caller should see the same answer either way.
+      if (isOverlapViolation(error)) {
+        throw new ConflictException(OVERLAP_MESSAGE);
       }
-
-      // The client does not get to name its own price. The total is derived from the
-      // vehicle's stored daily rate, so a tampered request cannot rent a car for zero.
-      const days = this.rentalDays(startDate, endDate);
-      const totalPrice = Number(vehicle.price_per_day) * days;
-
-      const booking = manager.create(Booking, {
-        start_date: startDate,
-        end_date: endDate,
-        total_price: totalPrice,
-        notes: notes ?? null,
-        pickup_location: pickup_location ?? null,
-        return_location: return_location ?? null,
-        driver_license: driver_license ?? null,
-        status: BookingStatus.PENDING,
-        payment_status: BookingPaymentStatus.PENDING,
-        user_id: userId,
-        vehicle_id: vehicle_id,
-        created_at: new Date(),
-        updated_at: new Date(),
-      });
-
-      const saved = await manager.save(Booking, booking);
-
-      // Written inside the same transaction: a booking that rolls back must not
-      // leave a notification behind saying it succeeded.
-      await this.notificationsService.create(
-        {
-          userId: userId,
-          type: NotificationType.BOOKING_CREATED,
-          title: 'Booking requested',
-          body: `Your booking for the ${vehicle.make} ${vehicle.model} from ${start_date} to ${end_date} is awaiting confirmation.`,
-          referenceId: saved.id,
-        },
-        manager,
-      );
-
-      return manager.findOneOrFail(Booking, {
-        where: { id: saved.id },
-        relations: ['user', 'vehicle'],
-      });
-    });
+      throw error;
+    }
   }
 
   async findAll(
@@ -268,40 +291,13 @@ export class BookingsService {
       );
     }
 
-    // If updating dates, check for conflicts
-    if (updateBookingDto.start_date || updateBookingDto.end_date) {
-      const startDate = updateBookingDto.start_date
-        ? new Date(updateBookingDto.start_date)
-        : booking.start_date;
-      const endDate = updateBookingDto.end_date
-        ? new Date(updateBookingDto.end_date)
-        : booking.end_date;
-
-      const conflictingBooking = await this.bookingsRepository
-        .createQueryBuilder('booking')
-        .where('booking.id != :id', { id })
-        .andWhere('booking.vehicle_id = :vehicleId', {
-          vehicleId: booking.vehicle.id,
-        })
-        .andWhere('booking.status != :cancelled', {
-          cancelled: BookingStatus.CANCELLED,
-        })
-        .andWhere(
-          '(:startDate BETWEEN booking.start_date AND booking.end_date) OR ' +
-            '(:endDate BETWEEN booking.start_date AND booking.end_date) OR ' +
-            '(booking.start_date <= :startDate AND booking.end_date >= :endDate)',
-        )
-        .setParameters({
-          startDate,
-          endDate,
-        })
-        .getOne();
-
-      if (conflictingBooking) {
-        throw new BadRequestException(
-          'The vehicle is already booked for the selected dates',
-        );
-      }
+    if (
+      booking.status === BookingStatus.CANCELLED ||
+      booking.status === BookingStatus.COMPLETED
+    ) {
+      throw new BadRequestException(
+        `A ${booking.status} booking can no longer be edited`,
+      );
     }
 
     // Update the booking
@@ -339,6 +335,30 @@ export class BookingsService {
       relations: ['user'],
       order: { start_date: 'ASC' },
     });
+  }
+
+  /**
+   * The date ranges a vehicle is already booked for, and nothing else.
+   *
+   * Any signed-in user may ask this (the booking form needs it to grey out taken
+   * days), so it must not carry the booker's identity, licence, notes or price.
+   * Cancelled bookings free the vehicle, so they are not occupied time.
+   */
+  async getVehicleBookedRanges(
+    vehicleId: string,
+  ): Promise<{ start_date: Date; end_date: Date }[]> {
+    const bookings = await this.bookingsRepository.find({
+      where: {
+        vehicle: { id: vehicleId },
+        status: Not(BookingStatus.CANCELLED),
+      },
+      select: { id: true, start_date: true, end_date: true },
+      order: { start_date: 'ASC' },
+    });
+    return bookings.map(({ start_date, end_date }) => ({
+      start_date,
+      end_date,
+    }));
   }
 
   async getUserBookings(userId: string): Promise<Booking[]> {

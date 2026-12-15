@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { VehiclesService, SearchFilters } from './vehicles.service';
 import { CreateVehicleDto } from './dto/create-vehicle.dto';
+import { UpdateAvailabilityDto } from './dto/update-availability.dto';
 import { UpdateVehicleDto } from './dto/update-vehicle.dto';
 import {
   ApiTags,
@@ -371,7 +372,8 @@ export class VehiclesController {
   }
 
   @Patch(':id')
-  @ApiOperation({ summary: 'Update a vehicle' })
+  @Roles(UserRole.AGENT, UserRole.ADMIN)
+  @ApiOperation({ summary: 'Update a vehicle (owner or admin only)' })
   @ApiResponse({
     status: 200,
     description: 'Vehicle updated successfully',
@@ -411,7 +413,7 @@ export class VehiclesController {
   @ApiResponse({ status: 404, description: 'Vehicle not found' })
   updateAvailability(
     @Param('id') id: string,
-    @Body('available') available: boolean,
+    @Body() { available }: UpdateAvailabilityDto,
     @Req() req: AuthenticatedRequest,
   ) {
     return this.vehiclesService.updateAvailability(
