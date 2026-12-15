@@ -52,6 +52,9 @@ describe('Booking overlap (real database)', () => {
         seats: 5,
         price_per_day: 100,
         owner_id: ownerId,
+        // The initial migration gives these columns no default.
+        created_at: new Date(),
+        updated_at: new Date(),
       }),
     );
     created.vehicles.push(vehicle.id);
