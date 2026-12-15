@@ -1,36 +1,20 @@
 import { DataSource } from 'typeorm';
-import { ConfigService } from '@nestjs/config';
-import { User } from './entities/user.entity';
-import { Profile } from './entities/profile.entity';
-import { Vehicle } from './entities/vehicle.entity';
-import { Booking } from './entities/booking.entity';
-import { Payment } from './entities/payment.entity';
-import { Review } from './entities/review.entity';
 
-const entities = [User, Profile, Vehicle, Booking, Payment, Review];
-
+/**
+ * `DATA_SOURCE` is the connection TypeOrmModule.forRoot already opened from
+ * config/data-source.ts. It is not a second connection.
+ *
+ * This provider used to build and initialise its own DataSource, with
+ * `synchronize` on outside production and its own hardcoded TLS settings. That
+ * second connection made the app reshape the schema on boot (dropping objects the
+ * entities do not describe, such as the bookings_no_overlap exclusion constraint)
+ * and bypassed the TLS configuration. Having one DataSource means the migrations
+ * are the only thing that changes the schema, as the rest of the project assumes.
+ */
 export const databaseProviders = [
   {
     provide: 'DATA_SOURCE',
-    inject: [ConfigService],
-    useFactory: async (configService: ConfigService) => {
-      const dataSource = new DataSource({
-        type: 'postgres',
-        host: configService.get('database.host'),
-        port: configService.get('database.port'),
-        username: configService.get('database.username'),
-        password: configService.get('database.password'),
-        database: configService.get('database.name'),
-        entities: entities,
-        synchronize: process.env.NODE_ENV !== 'production',
-        logging: process.env.NODE_ENV === 'development',
-        ssl:
-          process.env.NODE_ENV === 'production'
-            ? { rejectUnauthorized: false }
-            : false,
-      });
-
-      return dataSource.initialize();
-    },
+    inject: [DataSource],
+    useFactory: (dataSource: DataSource) => dataSource,
   },
 ];
