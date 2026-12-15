@@ -6,7 +6,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, QueryFailedError, Repository } from 'typeorm';
+import { DataSource, Not, QueryFailedError, Repository } from 'typeorm';
 import {
   Booking,
   BookingStatus,
@@ -291,40 +291,13 @@ export class BookingsService {
       );
     }
 
-    // If updating dates, check for conflicts
-    if (updateBookingDto.start_date || updateBookingDto.end_date) {
-      const startDate = updateBookingDto.start_date
-        ? new Date(updateBookingDto.start_date)
-        : booking.start_date;
-      const endDate = updateBookingDto.end_date
-        ? new Date(updateBookingDto.end_date)
-        : booking.end_date;
-
-      const conflictingBooking = await this.bookingsRepository
-        .createQueryBuilder('booking')
-        .where('booking.id != :id', { id })
-        .andWhere('booking.vehicle_id = :vehicleId', {
-          vehicleId: booking.vehicle.id,
-        })
-        .andWhere('booking.status != :cancelled', {
-          cancelled: BookingStatus.CANCELLED,
-        })
-        .andWhere(
-          '(:startDate BETWEEN booking.start_date AND booking.end_date) OR ' +
-            '(:endDate BETWEEN booking.start_date AND booking.end_date) OR ' +
-            '(booking.start_date <= :startDate AND booking.end_date >= :endDate)',
-        )
-        .setParameters({
-          startDate,
-          endDate,
-        })
-        .getOne();
-
-      if (conflictingBooking) {
-        throw new BadRequestException(
-          'The vehicle is already booked for the selected dates',
-        );
-      }
+    if (
+      booking.status === BookingStatus.CANCELLED ||
+      booking.status === BookingStatus.COMPLETED
+    ) {
+      throw new BadRequestException(
+        `A ${booking.status} booking can no longer be edited`,
+      );
     }
 
     // Update the booking
@@ -362,6 +335,30 @@ export class BookingsService {
       relations: ['user'],
       order: { start_date: 'ASC' },
     });
+  }
+
+  /**
+   * The date ranges a vehicle is already booked for, and nothing else.
+   *
+   * Any signed-in user may ask this (the booking form needs it to grey out taken
+   * days), so it must not carry the booker's identity, licence, notes or price.
+   * Cancelled bookings free the vehicle, so they are not occupied time.
+   */
+  async getVehicleBookedRanges(
+    vehicleId: string,
+  ): Promise<{ start_date: Date; end_date: Date }[]> {
+    const bookings = await this.bookingsRepository.find({
+      where: {
+        vehicle: { id: vehicleId },
+        status: Not(BookingStatus.CANCELLED),
+      },
+      select: { id: true, start_date: true, end_date: true },
+      order: { start_date: 'ASC' },
+    });
+    return bookings.map(({ start_date, end_date }) => ({
+      start_date,
+      end_date,
+    }));
   }
 
   async getUserBookings(userId: string): Promise<Booking[]> {
