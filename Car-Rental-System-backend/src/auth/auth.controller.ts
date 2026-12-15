@@ -10,8 +10,10 @@ import {
   Req,
   SetMetadata,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 
+import { AUTH_THROTTLE } from '../config/throttle';
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { RegisterDto } from './dto/register.dto';
@@ -27,6 +29,7 @@ export class AuthController {
 
   @Post('register')
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Create an account and sign in' })
   @ApiResponse({
@@ -40,6 +43,7 @@ export class AuthController {
 
   @Post('login')
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Sign in with email and password' })
   @ApiResponse({ status: 200, description: 'Returns an access token' })
