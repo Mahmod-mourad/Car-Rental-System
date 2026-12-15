@@ -10,9 +10,8 @@
 const express = require('express');
 const { NestFactory } = require('@nestjs/core');
 const { ExpressAdapter } = require('@nestjs/platform-express');
-const { ValidationPipe } = require('@nestjs/common');
 const { AppModule } = require('../dist/app.module');
-const { applySecurity, setupSwagger } = require('../dist/app.setup');
+const { configureApp, setupSwagger } = require('../dist/app.setup');
 
 let appPromise = null;
 
@@ -22,27 +21,9 @@ async function getApp() {
       const server = express();
       const app = await NestFactory.create(AppModule, new ExpressAdapter(server));
 
-      const corsOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000')
-        .split(',')
-        .map((origin) => origin.trim())
-        .filter(Boolean);
-
-      app.enableCors({
-        origin: corsOrigins,
-        methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
-        credentials: true,
-      });
-
-      applySecurity(app);
-
+      // CORS, security headers and the global validation pipe, shared with main.ts.
+      configureApp(app);
       app.setGlobalPrefix('api');
-      app.useGlobalPipes(
-        new ValidationPipe({
-          whitelist: true,
-          transform: true,
-          forbidNonWhitelisted: true,
-        }),
-      );
 
       // Mounted before init() so the docs route is registered ahead of the 404 handler.
       // Off in production unless ENABLE_SWAGGER=true.

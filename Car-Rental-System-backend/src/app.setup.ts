@@ -1,4 +1,4 @@
-import { INestApplication, Logger } from '@nestjs/common';
+import { INestApplication, Logger, ValidationPipe } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
@@ -64,4 +64,45 @@ export function setupSwagger(
   SwaggerModule.setup(path, app, SwaggerModule.createDocument(app, config));
   new Logger('Swagger').log(`API docs mounted at /${path}`);
   return true;
+}
+
+/**
+ * Allowed browser origins, from CORS_ORIGINS (comma separated). A wildcard origin
+ * is not valid alongside credentials (browsers reject it), so there is no
+ * wildcard default; it falls back to the local Next.js dev server.
+ */
+export function parseCorsOrigins(
+  env: NodeJS.ProcessEnv = process.env,
+): string[] {
+  return (env.CORS_ORIGINS || 'http://localhost:3000')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Everything the HTTP layer needs that is not a route: CORS, security headers,
+ * and request validation. main.ts and the serverless entrypoint (api/index.js)
+ * both call this, so the two can no longer drift apart.
+ *
+ * Swagger is mounted separately with setupSwagger because the two entrypoints
+ * serve it at different paths.
+ */
+export function configureApp(
+  app: NestExpressApplication,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  app.enableCors({
+    origin: parseCorsOrigins(env),
+    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
+    credentials: true,
+  });
+  applySecurity(app, env);
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidNonWhitelisted: true,
+    }),
+  );
 }

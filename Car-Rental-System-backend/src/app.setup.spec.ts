@@ -1,11 +1,18 @@
-import { Controller, Get } from '@nestjs/common';
+import { Body, Controller, Get, Post } from '@nestjs/common';
+import { IsString } from 'class-validator';
 import { APP_GUARD } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import request from 'supertest';
 import type { App } from 'supertest/types';
-import { applySecurity, isSwaggerEnabled, setupSwagger } from './app.setup';
+import {
+  applySecurity,
+  configureApp,
+  isSwaggerEnabled,
+  parseCorsOrigins,
+  setupSwagger,
+} from './app.setup';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { HealthController } from './health/health.controller';
@@ -42,6 +49,24 @@ describe('throttlerOptions', () => {
     ).toEqual([{ limit: 100, ttl: 60_000 }]);
   });
 });
+
+class EchoDto {
+  @IsString()
+  name: string;
+}
+
+@Controller('echo')
+class PostController {
+  @Get()
+  get() {
+    return { ok: true };
+  }
+
+  @Post()
+  post(@Body() dto: EchoDto) {
+    return dto;
+  }
+}
 
 @Controller('ping')
 class PingController {
@@ -141,5 +166,78 @@ describe('security wiring over HTTP', () => {
     await boot({}, { NODE_ENV: 'production', ENABLE_SWAGGER: 'true' });
     expect(swaggerMounted).toBe(true);
     await request(server).get('/api').expect(200);
+  });
+});
+
+describe('configureApp (shared by main.ts and the serverless entrypoint)', () => {
+  let app: NestExpressApplication;
+
+  async function boot(env: NodeJS.ProcessEnv) {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [PostController],
+    }).compile();
+    app = moduleRef.createNestApplication<NestExpressApplication>();
+    configureApp(app, env);
+    await app.init();
+    return app.getHttpServer() as App;
+  }
+
+  afterEach(() => app.close());
+
+  it('rejects unknown properties, with the reason', async () => {
+    const server = await boot({});
+    const res = await request(server)
+      .post('/echo')
+      .send({ name: 'a', extra: 1 })
+      .expect(400);
+    expect(JSON.stringify(res.body)).toContain(
+      'property extra should not exist',
+    );
+  });
+
+  it('answers CORS only for the configured origins, with credentials', async () => {
+    const server = await boot({
+      CORS_ORIGINS: 'https://a.example, https://b.example',
+    });
+    const allowed = await request(server)
+      .get('/echo')
+      .set('Origin', 'https://b.example');
+    expect(allowed.headers['access-control-allow-origin']).toBe(
+      'https://b.example',
+    );
+    expect(allowed.headers['access-control-allow-credentials']).toBe('true');
+    const denied = await request(server)
+      .get('/echo')
+      .set('Origin', 'https://evil.example');
+    expect(denied.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('defaults to the local web app origin', async () => {
+    const server = await boot({});
+    const res = await request(server)
+      .get('/echo')
+      .set('Origin', 'http://localhost:3000');
+    expect(res.headers['access-control-allow-origin']).toBe(
+      'http://localhost:3000',
+    );
+  });
+
+  it('applies the security headers', async () => {
+    const server = await boot({});
+    const res = await request(server).get('/echo');
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+  });
+});
+
+describe('parseCorsOrigins', () => {
+  it('splits, trims and drops empties', () => {
+    expect(
+      parseCorsOrigins({
+        CORS_ORIGINS: ' https://a.example ,, https://b.example ',
+      }),
+    ).toEqual(['https://a.example', 'https://b.example']);
+  });
+  it('defaults to the local dev server', () => {
+    expect(parseCorsOrigins({})).toEqual(['http://localhost:3000']);
   });
 });
