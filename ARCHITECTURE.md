@@ -176,7 +176,7 @@ direction.
 
 ## Testing
 
-42 unit tests on the API, covering the parts where being wrong costs money or
+45 unit tests on the API, covering the parts where being wrong costs money or
 leaks data: pricing from the server rather than the request, the row lock and
 overlap rejection, payment authorisation, notification scoping, and the login
 timing behaviour.
