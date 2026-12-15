@@ -2,7 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { applySecurity, setupSwagger } from './app.setup';
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import * as dotenv from 'dotenv';
 
 dotenv.config();
@@ -38,14 +38,20 @@ async function bootstrap() {
   );
 
   // Swagger is off in production unless ENABLE_SWAGGER=true.
-  setupSwagger(app, 'api');
+  const swaggerMounted = setupSwagger(app, 'api');
 
   const port = process.env.PORT || 3001;
   await app.listen(port);
-  console.log(`Application is running on: http://localhost:${port}`);
-  console.log(`Swagger documentation: http://localhost:${port}/api`);
+  const logger = new Logger('Bootstrap');
+  logger.log(`Application is running on port ${port}`);
+  if (swaggerMounted) {
+    logger.log('Swagger documentation: /api');
+  }
 }
 void bootstrap().catch((error) => {
-  console.error('Failed to start:', error);
+  new Logger('Bootstrap').error(
+    'Failed to start',
+    error instanceof Error ? error.stack : String(error),
+  );
   process.exit(1);
 });
