@@ -1,8 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { NestExpressApplication } from '@nestjs/platform-express';
-import { applySecurity, setupSwagger } from './app.setup';
-import { ValidationPipe } from '@nestjs/common';
+import { configureApp, setupSwagger } from './app.setup';
 import * as dotenv from 'dotenv';
 
 dotenv.config();
@@ -12,30 +11,9 @@ async function bootstrap() {
   // missing or weak secret stops the process before it listens, in every environment.
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
-  // CORS. A wildcard origin is not valid alongside credentials — browsers reject it —
-  // so the allowed origins come from config and default to the local Next.js dev server.
-  const corsOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter(Boolean);
-
-  app.enableCors({
-    origin: corsOrigins,
-    methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
-    credentials: true,
-  });
-
-  // Security headers and the proxy setting the rate limiter relies on.
-  applySecurity(app);
-
-  // Global validation pipe
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      transform: true,
-      forbidNonWhitelisted: true,
-    }),
-  );
+  // CORS, security headers and the global validation pipe; shared with the
+  // serverless entrypoint.
+  configureApp(app);
 
   // Swagger is off in production unless ENABLE_SWAGGER=true.
   setupSwagger(app, 'api');
