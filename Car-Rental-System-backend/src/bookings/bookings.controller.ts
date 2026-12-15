@@ -132,14 +132,23 @@ export class BookingsController {
   }
 
   @Get('vehicle/:vehicleId')
-  @ApiOperation({ summary: 'Get bookings for a specific vehicle' })
+  @ApiOperation({
+    summary:
+      'Booked date ranges for a vehicle (admins get the full booking records)',
+  })
   @ApiResponse({
     status: 200,
-    description: 'Return list of vehicle bookings',
-    type: [Booking],
+    description:
+      'Non-admins receive only start_date/end_date pairs; no user data.',
   })
-  findVehicleBookings(@Param('vehicleId') vehicleId: string) {
-    return this.bookingsService.getVehicleBookings(vehicleId);
+  findVehicleBookings(
+    @Param('vehicleId') vehicleId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    if (req.user.role === UserRole.ADMIN) {
+      return this.bookingsService.getVehicleBookings(vehicleId);
+    }
+    return this.bookingsService.getVehicleBookedRanges(vehicleId);
   }
 
   @Get(':id')
