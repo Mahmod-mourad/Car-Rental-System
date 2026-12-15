@@ -18,6 +18,7 @@ import { CreateBookingDto } from './dto/create-booking.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NotificationType } from '../database/entities/notification.entity';
 import { UpdateBookingDto } from './dto/update-booking.dto';
+import { calendarDate, calendarDaysBetween, todayUtc } from './calendar-days';
 
 export interface BookingSearchOptions {
   userId?: string;
@@ -43,15 +44,6 @@ export class BookingsService {
     private notificationsService: NotificationsService,
   ) {}
 
-  /** Whole days between the pickup day and the return day, minimum one. */
-  private rentalDays(startDate: Date, endDate: Date): number {
-    const msPerDay = 24 * 60 * 60 * 1000;
-    const days = Math.round(
-      (endDate.getTime() - startDate.getTime()) / msPerDay,
-    );
-    return Math.max(days, 1);
-  }
-
   async create(
     createBookingDto: CreateBookingDto,
     userId: string,
@@ -66,22 +58,24 @@ export class BookingsService {
       driver_license,
     } = createBookingDto;
 
-    const startDate = new Date(start_date);
-    const endDate = new Date(end_date);
-
-    if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
-      throw new BadRequestException(
-        'start_date and end_date must be valid dates',
-      );
+    // Bookings are for whole calendar days. The dates are read from the request
+    // text and kept as 'YYYY-MM-DD' strings all the way to the `date` columns, so
+    // neither the server's time zone nor a daylight-saving change can move them.
+    let startDate: string;
+    let endDate: string;
+    try {
+      startDate = calendarDate(start_date);
+      endDate = calendarDate(end_date);
+    } catch (error) {
+      throw new BadRequestException((error as Error).message);
     }
 
-    if (endDate <= startDate) {
+    const days = calendarDaysBetween(startDate, endDate);
+    if (days < 1) {
       throw new BadRequestException('end_date must be after start_date');
     }
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    if (startDate < today) {
+    if (startDate < todayUtc()) {
       throw new BadRequestException('start_date cannot be in the past');
     }
 
@@ -133,12 +127,14 @@ export class BookingsService {
 
       // The client does not get to name its own price. The total is derived from the
       // vehicle's stored daily rate, so a tampered request cannot rent a car for zero.
-      const days = this.rentalDays(startDate, endDate);
       const totalPrice = Number(vehicle.price_per_day) * days;
 
       const booking = manager.create(Booking, {
-        start_date: startDate,
-        end_date: endDate,
+        // Typed as Date on the entity, but the driver returns and accepts
+        // 'YYYY-MM-DD' strings for `date` columns. A string avoids the driver
+        // formatting a Date in the server's local time zone.
+        start_date: startDate as unknown as Date,
+        end_date: endDate as unknown as Date,
         total_price: totalPrice,
         notes: notes ?? null,
         pickup_location: pickup_location ?? null,

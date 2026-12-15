@@ -160,6 +160,69 @@ describe('BookingsService.create', () => {
     });
   });
 
+  describe('whole-day pricing and storage', () => {
+    const create = (start_date: string, end_date: string) =>
+      service.create({ vehicle_id: VEHICLE_ID, start_date, end_date }, USER_ID);
+
+    it('charges per calendar day, not per 24 hours of elapsed time', async () => {
+      // 22:00 on the 10th to 02:00 on the 12th is 28 hours, which rounded to one
+      // day, but the vehicle is out across two nights.
+      await create('2040-03-10T22:00:00Z', '2040-03-12T02:00:00Z');
+      expect(savedBooking?.total_price).toBe(500);
+    });
+
+    it('stores the date the client sent, not a time-zone shifted one', async () => {
+      await create('2040-03-10T00:30:00+03:00', '2040-03-12T00:30:00+03:00');
+      expect(savedBooking?.start_date).toBe('2040-03-10');
+      expect(savedBooking?.end_date).toBe('2040-03-12');
+    });
+
+    it.each(['America/New_York', 'Europe/London', 'Pacific/Auckland', 'UTC'])(
+      'prices a rental across a clock change correctly in %s',
+      async (zone) => {
+        const original = process.env.TZ;
+        process.env.TZ = zone;
+        try {
+          // Spans the US spring-forward on 2040-03-11; elapsed time is 47 hours there.
+          await create('2040-03-10', '2040-03-12');
+          expect(savedBooking?.total_price).toBe(500);
+          expect(savedBooking?.start_date).toBe('2040-03-10');
+          // Spans the US fall-back on 2040-11-04; elapsed time is 49 hours there.
+          await create('2040-11-03', '2040-11-05');
+          expect(savedBooking?.total_price).toBe(500);
+        } finally {
+          if (original === undefined) delete process.env.TZ;
+          else process.env.TZ = original;
+        }
+      },
+    );
+
+    it('prices a one-night rental at one day', async () => {
+      await create('2040-06-01', '2040-06-02');
+      expect(savedBooking?.total_price).toBe(250);
+    });
+
+    it('rejects an end date that is the same day as the start, even with a later time', async () => {
+      const attempt = create('2040-06-01T08:00:00Z', '2040-06-01T18:00:00Z');
+      await expect(attempt).rejects.toBeInstanceOf(BadRequestException);
+      await expect(attempt).rejects.toThrow(
+        'end_date must be after start_date',
+      );
+    });
+
+    it('rejects an end date before the start date with that reason', async () => {
+      await expect(create('2040-06-05', '2040-06-01')).rejects.toThrow(
+        'end_date must be after start_date',
+      );
+    });
+
+    it('rejects a date that does not exist', async () => {
+      await expect(create('2040-02-30', '2040-03-02')).rejects.toThrow(
+        'valid calendar date',
+      );
+    });
+  });
+
   describe('date validation', () => {
     it('rejects an end date on or before the start date', async () => {
       await expect(
