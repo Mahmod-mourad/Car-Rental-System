@@ -268,40 +268,13 @@ export class BookingsService {
       );
     }
 
-    // If updating dates, check for conflicts
-    if (updateBookingDto.start_date || updateBookingDto.end_date) {
-      const startDate = updateBookingDto.start_date
-        ? new Date(updateBookingDto.start_date)
-        : booking.start_date;
-      const endDate = updateBookingDto.end_date
-        ? new Date(updateBookingDto.end_date)
-        : booking.end_date;
-
-      const conflictingBooking = await this.bookingsRepository
-        .createQueryBuilder('booking')
-        .where('booking.id != :id', { id })
-        .andWhere('booking.vehicle_id = :vehicleId', {
-          vehicleId: booking.vehicle.id,
-        })
-        .andWhere('booking.status != :cancelled', {
-          cancelled: BookingStatus.CANCELLED,
-        })
-        .andWhere(
-          '(:startDate BETWEEN booking.start_date AND booking.end_date) OR ' +
-            '(:endDate BETWEEN booking.start_date AND booking.end_date) OR ' +
-            '(booking.start_date <= :startDate AND booking.end_date >= :endDate)',
-        )
-        .setParameters({
-          startDate,
-          endDate,
-        })
-        .getOne();
-
-      if (conflictingBooking) {
-        throw new BadRequestException(
-          'The vehicle is already booked for the selected dates',
-        );
-      }
+    if (
+      booking.status === BookingStatus.CANCELLED ||
+      booking.status === BookingStatus.COMPLETED
+    ) {
+      throw new BadRequestException(
+        `A ${booking.status} booking can no longer be edited`,
+      );
     }
 
     // Update the booking
