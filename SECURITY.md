@@ -61,6 +61,13 @@ Roles come from the token and are checked by `RolesGuard`. Registration always
 creates a `customer`; the field does not exist on `RegisterDto`, so nobody can
 sign themselves up as an administrator.
 
+**That is not the whole story on this branch.** `PATCH /users/:id` has no role
+restriction and `UpdateUserDto` accepts `role`, so any signed-in user can send
+`{"role": "admin"}` for their own id and promote themselves. `GET /users/:id`
+is likewise open to any signed-in user. A fix (admin-only update, admin-or-self
+read) is open as pull request #7 and is not merged here. Until it is, treat this
+as a known privilege-escalation hole.
+
 ### Reading other people's data
 
 Every per-user resource is scoped by the id in the token, never by an id in the
@@ -132,12 +139,24 @@ CORS reads its allowed origins from `CORS_ORIGINS`. It was `origin: '*'` with
 
 Stated rather than hidden.
 
-- **No rate limiting** on login. A real deployment needs it.
+- **No rate limiting** on login or anywhere else, and no `helmet` security
+  headers. A real deployment needs both. Swagger is served at `/api` in every
+  environment, including production.
 - **Tokens live in `localStorage`**, which is readable by any script that gets
   onto the page. httpOnly cookies would be better; that needs CSRF handling to
   go with them.
 - **No refresh tokens.** A token is valid for a day and cannot be revoked before
   it expires.
+- **`GET /bookings/vehicle/:vehicleId` returns full booking records**, including
+  the booker's user record and driver licence, to any signed-in user.
+- **Public vehicle endpoints include the owner's user record** (email, role).
+- **`PATCH /bookings/:id` accepts `vehicle_id` and dates** without re-pricing or
+  re-checking availability.
+- **The JWT secret falls back to a built-in default** outside production when
+  `JWT_SECRET` is unset.
+- **No database-level overlap constraint**; double-booking protection is the
+  application's row lock only.
+- **Reviews are not served** (`ReviewsModule` is not registered).
 - **No card processing.** Payments are recorded and confirmed by an
   administrator. There is no gateway integration and no pretence of one.
 - **No password reset**, because there is no email delivery configured.

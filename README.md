@@ -5,6 +5,8 @@ app in English, with Arabic in Settings. Customers browse a fleet, search by
 location, book dates, and pay; staff manage vehicles, bookings and payments from
 an admin dashboard.
 
+[![CI](https://github.com/Mahmod-mourad/Car-Rental-System/actions/workflows/ci.yml/badge.svg)](https://github.com/Mahmod-mourad/Car-Rental-System/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Next.js](https://img.shields.io/badge/Next.js-15-black?logo=next.js&logoColor=white)](https://nextjs.org)
 [![NestJS](https://img.shields.io/badge/NestJS-11-E0234E?logo=nestjs&logoColor=white)](https://nestjs.com)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?logo=typescript&logoColor=white)](https://typescriptlang.org)
@@ -53,7 +55,7 @@ an admin dashboard.
 
 ![Swagger](docs/screenshots/swagger.png)
 
-*The API fully documented — vehicles, bookings, payments, reviews and more.*
+*The API documented in Swagger — auth, vehicles, bookings, payments, notifications and users.*
 
 ---
 
@@ -180,7 +182,8 @@ Car-Rental-System-backend/
     bookings/        availability, pricing, overlap checks
     payments/        payment records and their state
     notifications/   per-user notifications
-    reviews/         vehicle reviews
+    reviews/         vehicle reviews (written but not registered in AppModule, so
+                     the endpoints are not served; see Notes)
     users/           account administration
     database/
       entities/      TypeORM entities
@@ -215,7 +218,7 @@ make lint      # both apps
 make build     # production build of both
 ```
 
-The API has 42 unit tests over pricing, availability, authorisation and the
+The API has 45 unit tests over pricing, availability, authorisation and the
 notification transaction. CI runs those, then applies the migrations to a real
 PostGIS database, reverts them, and applies them again — a migration that
 cannot be rolled back is one you cannot deploy safely.
@@ -238,6 +241,19 @@ npm run migration:show     # what is applied
 
 ## Notes
 
+**Reviews are not live.** The `reviews/` module (service, controller, DTOs and
+the `reviews` table) exists in the source, but `ReviewsModule` is not imported by
+`AppModule`, so no `/reviews` route is served and the web app does not use it.
+Enabling it needs decisions first: who may reply to a review (the controller
+allows the `owner` role, but vehicles are created by agents and admins), and
+whether the review list is public (the controller currently scopes it to the
+caller, and falls back to showing the reviewer's email when there is no profile).
+It also has no tests.
+
+**Rate limiting and security headers are not in place.** There is no throttling
+on login or anywhere else, no `helmet`, and Swagger is served at `/api` in every
+environment. See SECURITY.md.
+
 Two things this project deliberately does not do:
 
 **No card processing.** There is no Stripe or PayPal integration and no
@@ -248,3 +264,9 @@ pretence of one. Payments are recorded and confirmed by an administrator.
 See [SECURITY.md](SECURITY.md) for how authentication, authorisation and
 pricing are handled, and [ARCHITECTURE.md](ARCHITECTURE.md) for the design
 decisions behind them.
+
+---
+
+## License
+
+MIT. See [LICENSE](LICENSE).
