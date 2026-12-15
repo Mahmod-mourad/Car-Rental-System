@@ -11,8 +11,8 @@ const express = require('express');
 const { NestFactory } = require('@nestjs/core');
 const { ExpressAdapter } = require('@nestjs/platform-express');
 const { ValidationPipe } = require('@nestjs/common');
-const { DocumentBuilder, SwaggerModule } = require('@nestjs/swagger');
 const { AppModule } = require('../dist/app.module');
+const { applySecurity, setupSwagger } = require('../dist/app.setup');
 
 let appPromise = null;
 
@@ -33,6 +33,8 @@ async function getApp() {
         credentials: true,
       });
 
+      applySecurity(app);
+
       app.setGlobalPrefix('api');
       app.useGlobalPipes(
         new ValidationPipe({
@@ -42,19 +44,11 @@ async function getApp() {
         }),
       );
 
-      await app.init();
+      // Mounted before init() so the docs route is registered ahead of the 404 handler.
+      // Off in production unless ENABLE_SWAGGER=true.
+      setupSwagger(app, 'api/docs');
 
-      const config = new DocumentBuilder()
-        .setTitle('Car Rental System API')
-        .setDescription('API documentation for the Car Rental System')
-        .setVersion('1.0')
-        .addBearerAuth(
-          { type: 'http', scheme: 'bearer', bearerFormat: 'JWT', name: 'JWT', in: 'header' },
-          'JWT-auth',
-        )
-        .build();
-      const document = SwaggerModule.createDocument(app, config);
-      SwaggerModule.setup('api/docs', app, document);
+      await app.init();
 
       return app;
     })().catch((error) => {

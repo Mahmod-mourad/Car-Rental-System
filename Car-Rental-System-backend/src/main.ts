@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { applySecurity, setupSwagger } from './app.setup';
 import { ValidationPipe } from '@nestjs/common';
 import * as dotenv from 'dotenv';
 
@@ -19,7 +20,7 @@ async function bootstrap() {
     );
   }
 
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   // CORS. A wildcard origin is not valid alongside credentials — browsers reject it —
   // so the allowed origins come from config and default to the local Next.js dev server.
@@ -34,6 +35,9 @@ async function bootstrap() {
     credentials: true,
   });
 
+  // Security headers and the proxy setting the rate limiter relies on.
+  applySecurity(app);
+
   // Global validation pipe
   app.useGlobalPipes(
     new ValidationPipe({
@@ -43,26 +47,8 @@ async function bootstrap() {
     }),
   );
 
-  // Swagger setup
-  const config = new DocumentBuilder()
-    .setTitle('Car Rental System API')
-    .setDescription('API documentation for the Car Rental System')
-    .setVersion('1.0')
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        name: 'JWT',
-        description: 'Enter JWT token',
-        in: 'header',
-      },
-      'JWT-auth',
-    )
-    .build();
-
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('api', app, document);
+  // Swagger is off in production unless ENABLE_SWAGGER=true.
+  setupSwagger(app, 'api');
 
   const port = process.env.PORT || 3001;
   await app.listen(port);
