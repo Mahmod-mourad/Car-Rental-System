@@ -6,7 +6,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, Not, Repository } from 'typeorm';
 import {
   Booking,
   BookingStatus,
@@ -339,6 +339,30 @@ export class BookingsService {
       relations: ['user'],
       order: { start_date: 'ASC' },
     });
+  }
+
+  /**
+   * The date ranges a vehicle is already booked for, and nothing else.
+   *
+   * Any signed-in user may ask this (the booking form needs it to grey out taken
+   * days), so it must not carry the booker's identity, licence, notes or price.
+   * Cancelled bookings free the vehicle, so they are not occupied time.
+   */
+  async getVehicleBookedRanges(
+    vehicleId: string,
+  ): Promise<{ start_date: Date; end_date: Date }[]> {
+    const bookings = await this.bookingsRepository.find({
+      where: {
+        vehicle: { id: vehicleId },
+        status: Not(BookingStatus.CANCELLED),
+      },
+      select: { id: true, start_date: true, end_date: true },
+      order: { start_date: 'ASC' },
+    });
+    return bookings.map(({ start_date, end_date }) => ({
+      start_date,
+      end_date,
+    }));
   }
 
   async getUserBookings(userId: string): Promise<Booking[]> {
