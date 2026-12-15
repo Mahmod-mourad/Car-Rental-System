@@ -102,20 +102,42 @@ and CI both pin `postgis/postgis:16-3.4`.
 Writes go in as GeoJSON through TypeORM rather than as interpolated
 `ST_MakePoint` strings, so coordinates are never concatenated into SQL.
 
-### A row lock rather than a unique constraint
+### A row lock, with an exclusion constraint behind it
 
 Two people booking the same car for overlapping dates is a race. The overlap
 check and the insert were two statements with nothing between them, so both
 requests could pass the check.
 
-Booking creation now opens a transaction, takes a `pessimistic_write` lock on
-the **vehicle** row, then checks and inserts. Requests for the same vehicle
-queue behind each other; requests for different vehicles do not block at all.
+Two layers now stop it:
 
-A Postgres exclusion constraint over a `tstzrange` would push the rule into the
-database, which is stronger. It was not used here because the booking dates are
-`date` columns and the range would have to be maintained alongside them,
-splitting the rule across two representations. The lock keeps one.
+1. **A row lock.** Booking creation opens a transaction, takes a
+   `pessimistic_write` lock on the **vehicle** row, then checks and inserts.
+   Requests for the same vehicle queue behind each other; requests for different
+   vehicles do not block at all. This is what gives the caller a clean
+   `409 Conflict` instead of a database error.
+2. **A database constraint.** Migration `AddBookingOverlapExclusion` adds
+   `bookings_no_overlap`, a Postgres exclusion constraint over
+   `vehicle_id WITH =` and `daterange(start_date, end_date, '[]') WITH &&`,
+   applying to every booking whose status is not `cancelled`. It needs the
+   `btree_gist` extension, which the migration creates. The `date` columns feed
+   `daterange` directly, so there is no second representation of the dates to
+   keep in sync (the reason an earlier version of this document gave for not
+   using one). Any writer that skips the lock, such as a script or an
+   `UPDATE`, still cannot double-book a vehicle, or un-cancel a booking into a
+   conflict. `BookingsService.create` turns the constraint's error (SQLSTATE
+   `23P01`) into the same `ConflictException` the application check raises.
+
+The range is inclusive on both ends, so a same-day handover counts as a
+conflict, matching the application check. Cancelling a booking frees its dates.
+
+The migration refuses to run, and names the offending booking ids, if the table
+already holds overlapping bookings. Its `down()` drops the constraint and leaves
+`btree_gist` installed.
+
+`test/bookings-overlap.e2e-spec.ts` runs against a real PostGIS database: it
+fires concurrent `create()` calls for the same vehicle and dates and asserts
+exactly one succeeds, and it inserts overlapping rows directly to prove the
+constraint rejects them. CI runs it against its `postgis/postgis` service.
 
 The overlap predicate is the standard form — two ranges overlap when each starts
 before the other ends:
