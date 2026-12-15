@@ -1,10 +1,9 @@
 import { DataSource, DataSourceOptions } from 'typeorm';
 import { config as loadEnv } from 'dotenv';
 import { join } from 'path';
+import { buildDatabaseSsl } from './database-ssl';
 
 loadEnv();
-
-const isProduction = process.env.NODE_ENV === 'production';
 
 /**
  * The single database configuration for this app.
@@ -29,7 +28,7 @@ export const dataSourceOptions: DataSourceOptions = {
   synchronize: false,
   migrationsRun: false,
   logging: process.env.NODE_ENV === 'development',
-  ssl: isProduction ? { rejectUnauthorized: false } : false,
+  ssl: buildDatabaseSsl(),
 };
 
 // Default export is what the TypeORM CLI picks up for migration commands.
