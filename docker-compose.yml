@@ -17,6 +17,18 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    # Shared counters for the rate limiter. Without REDIS_URL the API falls back to
+    # in-memory counters, which are per process.
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   api:
     build:
       context: ./Car-Rental-System-backend
@@ -31,10 +43,13 @@ services:
       DATABASE_NAME: car_rental
       JWT_SECRET: local-development-only-change-for-anything-real
       JWT_EXPIRES_IN: 1d
+      REDIS_URL: redis://redis:6379
     ports:
       - "3001:3001"
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     # Migrations run before the API starts, so a fresh volume comes up with the
     # right schema without a manual step.

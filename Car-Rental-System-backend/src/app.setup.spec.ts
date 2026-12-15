@@ -31,14 +31,18 @@ describe('isSwaggerEnabled', () => {
 
 describe('throttlerOptions', () => {
   it('defaults to 100 requests a minute', () => {
-    expect(throttlerOptions({})).toEqual([{ limit: 100, ttl: 60_000 }]);
+    expect(throttlerOptions({}).throttlers).toEqual([
+      { limit: 100, ttl: 60_000 },
+    ]);
   });
   it('reads overrides and ignores junk', () => {
     expect(
-      throttlerOptions({ THROTTLE_LIMIT: '7', THROTTLE_TTL_MS: '1000' }),
+      throttlerOptions({ THROTTLE_LIMIT: '7', THROTTLE_TTL_MS: '1000' })
+        .throttlers,
     ).toEqual([{ limit: 7, ttl: 1000 }]);
     expect(
-      throttlerOptions({ THROTTLE_LIMIT: 'abc', THROTTLE_TTL_MS: '-4' }),
+      throttlerOptions({ THROTTLE_LIMIT: 'abc', THROTTLE_TTL_MS: '-4' })
+        .throttlers,
     ).toEqual([{ limit: 100, ttl: 60_000 }]);
   });
 });

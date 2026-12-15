@@ -27,6 +27,18 @@ jobs:
           --health-timeout 5s
           --health-retries 10
 
+      redis:
+        # The rate limiter's shared counter store. The e2e step proves the limit
+        # holds across two app instances only when REDIS_URL points here.
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     env:
       NODE_ENV: test
       DATABASE_HOST: localhost
@@ -73,6 +85,8 @@ jobs:
       # writes, and the app booting against the migrated schema.
       - name: End-to-end tests
         run: npm run test:e2e -- --ci --runInBand
+        env:
+          REDIS_URL: redis://localhost:6379
 
       - name: Seed
         run: npm run seed
