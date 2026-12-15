@@ -34,7 +34,7 @@ jobs:
       DATABASE_USERNAME: postgres
       DATABASE_PASSWORD: postgres
       DATABASE_NAME: car_rental_test
-      JWT_SECRET: ci-only-secret
+      JWT_SECRET: ci-only-k3Jx9vQ2mZpL7wRt5YbN8cHdF1gAeUo4
 
     defaults:
       run:
@@ -73,6 +73,11 @@ jobs:
           npm run migration:run
           npm run migration:revert
           npm run migration:run
+
+      # Real-database tests: the booking overlap constraint under concurrent
+      # writes, and the app booting against the migrated schema.
+      - name: End-to-end tests
+        run: npm run test:e2e -- --ci --runInBand
 
       - name: Seed
         run: npm run seed

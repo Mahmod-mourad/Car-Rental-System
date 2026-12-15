@@ -1,10 +1,12 @@
+import { requireJwtSecret } from './jwt-secret';
+
 export default () => ({
   port: parseInt(process.env.PORT || '3001', 10),
   nodeEnv: process.env.NODE_ENV || 'development',
 
-  // JWT
+  // JWT. No fallback: a missing or weak secret stops the app from starting.
   jwt: {
-    secret: process.env.JWT_SECRET || 'default-secret-key',
+    secret: requireJwtSecret(process.env.JWT_SECRET),
     expiresIn: process.env.JWT_EXPIRES_IN || '1d',
   },
 
