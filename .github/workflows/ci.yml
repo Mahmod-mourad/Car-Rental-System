@@ -69,6 +69,11 @@ jobs:
           npm run migration:revert
           npm run migration:run
 
+      # Real-database tests: the booking overlap constraint under concurrent
+      # writes, and the app booting against the migrated schema.
+      - name: End-to-end tests
+        run: npm run test:e2e -- --ci --runInBand
+
       - name: Seed
         run: npm run seed
 
