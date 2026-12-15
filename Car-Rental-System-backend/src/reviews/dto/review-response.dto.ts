@@ -37,7 +37,10 @@ export class ReviewDto {
   @ApiProperty({ description: 'ID of the user who created the review' })
   user_id: string;
 
-  @ApiProperty({ description: 'Name of the user who created the review' })
+  @ApiProperty({
+    description:
+      'Reviewer first name and last initial (for example "Nour H."). Never the email address.',
+  })
   user_name: string;
 
   @ApiProperty({ description: 'ID of the vehicle being reviewed' })

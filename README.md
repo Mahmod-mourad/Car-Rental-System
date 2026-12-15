@@ -125,6 +125,13 @@ It starts pending. No card processor is wired up, so an administrator confirms
 receipt; only then does the booking count as paid, and the status is recomputed
 from the payments that actually completed, so a refund reopens the balance.
 
+**Reviews.** Anyone can read a vehicle's reviews. Only a customer who has a
+completed booking can review it, once per booking (a unique constraint on
+`reviews.booking_id` enforces that in the database). Authors edit or delete their
+own review, admins can delete any, and the vehicle's owner or an admin can post
+one public reply. Reviewers appear as first name and last initial; email
+addresses are never returned. The web app does not show reviews yet.
+
 **Notifications.** Booking events write a notification in the same transaction
 as the booking itself, so a rolled-back booking cannot leave a notice behind
 saying it worked.

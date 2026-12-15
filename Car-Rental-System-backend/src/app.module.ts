@@ -9,6 +9,7 @@ import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 import { BookingsModule } from './bookings/bookings.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { ReviewsModule } from './reviews/reviews.module';
 import { PaymentsModule } from './payments/payments.module';
 import configuration from './config/configuration';
 import { DatabaseModule } from './database/database.module';
@@ -33,6 +34,7 @@ import { HealthController } from './health/health.controller';
     BookingsModule,
     PaymentsModule,
     NotificationsModule,
+    ReviewsModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => ({
